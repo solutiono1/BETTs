@@ -1,0 +1,695 @@
+import React, { createContext, useContext, useEffect, useState } from 'react'
+import { SEED_ROOMS } from '../data/seedRooms'
+import { publishRulesToWalrus, randomTxDigest } from '../lib/walrus'
+import type {
+  AIDraftResult,
+  Room,
+  TrustReceipt,
+  UserProfile,
+} from '../types/betts'
+
+const STORAGE_ROOMS_KEY = 'betts_rooms_v1'
+const STORAGE_USER_KEY = 'betts_user_v1'
+const STORAGE_HANDLES_KEY = 'betts_claimed_handles_v1'
+
+const SEED_CLAIMED_HANDLES = [
+  'tunde',
+  'kemi',
+  'yeti',
+  'segun',
+  'dami',
+  'emeka',
+  'chidi',
+  'oracle',
+  'admin',
+  'lofi',
+]
+
+const DEFAULT_USER: UserProfile = {
+  connected: false,
+  authMethod: null,
+  handle: 'guest.betts.sui',
+  handleClaimed: false,
+  email: '',
+  address: '0x0000...0000',
+  testnetUsdcBalance: 250,
+  xp: 0,
+  level: 1,
+  streakDays: 0,
+  bestStreakDays: 0,
+  xpHistory: [],
+  gamesPlayed: 2,
+  totalWageredUsdc: 20,
+  cashbackEarnedUsdc: 1.4,
+  creatorEarningsUsdc: 2.8,
+  sponsoredGasEnabled: true,
+  limits: {
+    dailyStakeCapUsdc: 150,
+    stakedTodayUsdc: 20,
+    selfExcluded: false,
+  },
+}
+
+interface BettsContextValue {
+  rooms: Room[]
+  user: UserProfile
+  claimedHandles: string[]
+  walletModalOpen: boolean
+  authModalMode: 'signin' | 'signup'
+  setWalletModalOpen: (open: boolean) => void
+  openAuthModal: (mode: 'signin' | 'signup') => void
+  signInWithProvider: (provider: 'Google (zkLogin)' | 'Email (zkLogin)' | 'Telegram', handlePrefix?: string) => { ok: boolean; error?: string }
+  claimPermanentHandle: (prefix: string) => { ok: boolean; error?: string }
+  updateProfileMeta: (email?: string, avatarDataUrl?: string) => void
+  withdrawUsdc: (amount: number, destination: string) => { ok: boolean; error?: string; txDigest?: string }
+  claimDailyXp: () => { ok: boolean; reward?: number }
+  disconnectUser: () => void
+  claimTestnetUsdcFaucet: () => void
+  updateResponsibleLimits: (dailyCap: number, selfExcluded: boolean, coolingOffHours?: number) => void
+  placeBetInRoom: (roomId: string, side: 'YES' | 'NO', amountUsdc: number) => { ok: boolean; error?: string; txDigest?: string }
+  createRoomFromDraft: (draft: AIDraftResult, initialSide?: 'YES' | 'NO', initialStake?: number) => Promise<Room>
+  sendRoomMessage: (roomId: string, text: string) => void
+  proposeResolution: (roomId: string, outcome: 'YES' | 'NO', evidenceSummary: string) => Promise<void>
+  raiseDispute: (roomId: string, reason: string) => void
+  finalizeOrArbitrate: (roomId: string, outcome: 'YES' | 'NO' | 'VOID', resolverLabel: string) => TrustReceipt | null
+  rematchRoom: (sourceRoomId: string) => Promise<Room | null>
+}
+
+const BettsContext = createContext<BettsContextValue | null>(null)
+
+export function BettsProvider({ children }: { children: React.ReactNode }) {
+  const [rooms, setRooms] = useState<Room[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_ROOMS_KEY)
+      if (saved) return JSON.parse(saved)
+    } catch {
+      // ignore
+    }
+    return SEED_ROOMS
+  })
+
+  const [user, setUser] = useState<UserProfile>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_USER_KEY)
+      if (saved) return JSON.parse(saved)
+    } catch {
+      // ignore
+    }
+    return DEFAULT_USER
+  })
+
+  const [claimedHandles, setClaimedHandles] = useState<string[]>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_HANDLES_KEY)
+      if (saved) return JSON.parse(saved)
+    } catch {
+      // ignore
+    }
+    return SEED_CLAIMED_HANDLES
+  })
+
+  const [walletModalOpen, setWalletModalOpen] = useState(false)
+  const [authModalMode, setAuthModalMode] = useState<'signin' | 'signup'>('signup')
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_HANDLES_KEY, JSON.stringify(claimedHandles))
+    } catch {
+      // ignore
+    }
+  }, [claimedHandles])
+
+  const openAuthModal = (mode: 'signin' | 'signup') => {
+    setAuthModalMode(mode)
+    setWalletModalOpen(true)
+  }
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_ROOMS_KEY, JSON.stringify(rooms))
+    } catch {
+      // ignore
+    }
+  }, [rooms])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_USER_KEY, JSON.stringify(user))
+    } catch {
+      // ignore
+    }
+  }, [user])
+
+  const signInWithProvider = (
+    provider: 'Google (zkLogin)' | 'Email (zkLogin)' | 'Telegram',
+    handlePrefix = '',
+  ): { ok: boolean; error?: string } => {
+    const clean = handlePrefix.toLowerCase().replace(/[^a-z0-9]/g, '')
+    // If signing up with a brand-new handle, enforce uniqueness & permanent lock
+    if (clean && !user.handleClaimed) {
+      if (clean.length < 3) {
+        return { ok: false, error: 'SuiNS username must be at least 3 characters.' }
+      }
+      if (claimedHandles.includes(clean)) {
+        return { ok: false, error: `"${clean}.betts.sui" is already claimed by another account.` }
+      }
+      setClaimedHandles((prev) => [...prev, clean])
+      setUser((prev) => ({
+        ...prev,
+        connected: true,
+        authMethod: provider,
+        handle: `${clean}.betts.sui`,
+        handleClaimed: true,
+        address: '0x1a9f4c8e2b7d...77cc',
+        sponsoredGasEnabled: true,
+      }))
+      setWalletModalOpen(false)
+      return { ok: true }
+    }
+
+    setUser((prev) => ({
+      ...prev,
+      connected: true,
+      authMethod: provider,
+      address: '0x1a9f4c8e2b7d...77cc',
+      sponsoredGasEnabled: true,
+    }))
+    setWalletModalOpen(false)
+    return { ok: true }
+  }
+
+  const claimPermanentHandle = (prefix: string): { ok: boolean; error?: string } => {
+    if (user.handleClaimed) {
+      return { ok: false, error: 'Your SuiNS name is permanently locked and cannot be changed.' }
+    }
+    const clean = prefix.toLowerCase().replace(/[^a-z0-9]/g, '')
+    if (clean.length < 3) {
+      return { ok: false, error: 'Username must be at least 3 lowercase letters or numbers.' }
+    }
+    if (claimedHandles.includes(clean)) {
+      return { ok: false, error: `"${clean}.betts.sui" is already claimed and cannot be reused.` }
+    }
+    setClaimedHandles((prev) => [...prev, clean])
+    setUser((prev) => ({
+      ...prev,
+      handle: `${clean}.betts.sui`,
+      handleClaimed: true,
+    }))
+    return { ok: true }
+  }
+
+  const updateProfileMeta = (email?: string, avatarDataUrl?: string) => {
+    setUser((prev) => ({
+      ...prev,
+      email: email !== undefined ? email : prev.email,
+      avatarDataUrl: avatarDataUrl !== undefined ? avatarDataUrl : prev.avatarDataUrl,
+    }))
+  }
+
+  const withdrawUsdc = (amount: number, destination: string) => {
+    if (!destination.trim()) {
+      return { ok: false, error: 'Enter a valid payout address or SuiNS name.' }
+    }
+    if (amount < 1) {
+      return { ok: false, error: 'Minimum withdrawal is $1.00 USDC.' }
+    }
+    if (amount > user.testnetUsdcBalance) {
+      return { ok: false, error: 'Amount exceeds your available balance.' }
+    }
+    const txDigest = randomTxDigest()
+    setUser((prev) => ({
+      ...prev,
+      testnetUsdcBalance: Math.round((prev.testnetUsdcBalance - amount) * 100) / 100,
+    }))
+    return { ok: true, txDigest }
+  }
+
+  const claimDailyXp = () => {
+    const today = new Date().toISOString().slice(0, 10)
+    if (user.lastDailyClaimDate === today) {
+      return { ok: false }
+    }
+    const nextStreak = (user.streakDays ?? 0) + 1
+    const reward = 100 + Math.min(nextStreak - 1, 6) * 25
+    const nextXp = (user.xp ?? 0) + reward
+    const nextLevel = Math.floor(nextXp / 500) + 1
+    const dateLabel = new Date().toLocaleDateString('en-US', {
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    })
+
+    setUser((prev) => ({
+      ...prev,
+      xp: nextXp,
+      level: nextLevel,
+      streakDays: nextStreak,
+      bestStreakDays: Math.max(prev.bestStreakDays ?? 0, nextStreak),
+      lastDailyClaimDate: today,
+      xpHistory: [
+        {
+          id: `xp-${Date.now()}`,
+          label: 'Daily check-in',
+          dateLabel: `${dateLabel} · day ${nextStreak}`,
+          amount: reward,
+        },
+        ...(prev.xpHistory ?? []),
+      ],
+    }))
+    return { ok: true, reward }
+  }
+
+  const disconnectUser = () => {
+    setUser((prev) => ({
+      ...prev,
+      connected: false,
+      authMethod: null,
+    }))
+  }
+
+  const claimTestnetUsdcFaucet = () => {
+    setUser((prev) => ({
+      ...prev,
+      testnetUsdcBalance: Math.round((prev.testnetUsdcBalance + 100) * 100) / 100,
+    }))
+  }
+
+  const updateResponsibleLimits = (dailyCap: number, selfExcluded: boolean, coolingOffHours?: number) => {
+    setUser((prev) => ({
+      ...prev,
+      limits: {
+        ...prev.limits,
+        dailyStakeCapUsdc: Math.max(5, dailyCap),
+        selfExcluded,
+        coolingOffUntilIso: coolingOffHours
+          ? new Date(Date.now() + coolingOffHours * 3600 * 1000).toISOString()
+          : undefined,
+      },
+    }))
+  }
+
+  const placeBetInRoom = (roomId: string, side: 'YES' | 'NO', amountUsdc: number) => {
+    if (!user.connected) {
+      openAuthModal('signup')
+      return { ok: false, error: 'Sign in or create a free account first.' }
+    }
+    if (user.limits.selfExcluded) {
+      return { ok: false, error: 'Self-exclusion is active in your Responsible Play settings.' }
+    }
+    if (user.limits.coolingOffUntilIso && new Date(user.limits.coolingOffUntilIso) > new Date()) {
+      return { ok: false, error: 'Cooling-off timer is active. Staking is paused.' }
+    }
+    if (amountUsdc <= 0) {
+      return { ok: false, error: 'Enter a stake amount greater than $0.00.' }
+    }
+    if (amountUsdc > user.testnetUsdcBalance) {
+      return { ok: false, error: 'Insufficient Testnet USDC. Claim free Testnet USDC from the wallet modal.' }
+    }
+    if (user.limits.stakedTodayUsdc + amountUsdc > user.limits.dailyStakeCapUsdc) {
+      return {
+        ok: false,
+        error: `Exceeds your $${user.limits.dailyStakeCapUsdc} daily Responsible Play cap ($${(user.limits.dailyStakeCapUsdc - user.limits.stakedTodayUsdc).toFixed(2)} remaining today).`,
+      }
+    }
+
+    const txDigest = randomTxDigest()
+    setRooms((prev) =>
+      prev.map((room) => {
+        if (room.id !== roomId) return room
+        return {
+          ...room,
+          yesPoolUsdc: room.yesPoolUsdc + (side === 'YES' ? amountUsdc : 0),
+          noPoolUsdc: room.noPoolUsdc + (side === 'NO' ? amountUsdc : 0),
+          stakes: [
+            {
+              id: `st-${Date.now()}`,
+              playerHandle: user.handle,
+              playerAddress: user.address,
+              side,
+              amountUsdc,
+              timestamp: 'Just now',
+              txDigest,
+            },
+            ...room.stakes,
+          ],
+          messages: [
+            ...room.messages,
+            {
+              id: `msg-${Date.now()}`,
+              sender: 'BETTs Escrow',
+              text: `${user.handle} locked $${amountUsdc.toFixed(2)} USDC on ${side} (Sponsored Gas · 0 SUI).`,
+              timestamp: 'Just now',
+              isSystem: true,
+            },
+          ],
+        }
+      }),
+    )
+
+    setUser((prev) => ({
+      ...prev,
+      testnetUsdcBalance: Math.round((prev.testnetUsdcBalance - amountUsdc) * 100) / 100,
+      xp: (prev.xp ?? 0) + Math.max(10, Math.round(amountUsdc)),
+      limits: {
+        ...prev.limits,
+        stakedTodayUsdc: Math.round((prev.limits.stakedTodayUsdc + amountUsdc) * 100) / 100,
+      },
+    }))
+
+    return { ok: true, txDigest }
+  }
+
+  const createRoomFromDraft = async (
+    draft: AIDraftResult,
+    initialSide?: 'YES' | 'NO',
+    initialStake?: number,
+  ): Promise<Room> => {
+    const creator = user.connected ? user.handle : 'solution.betts.sui'
+    const rulesPayload = {
+      protocol: 'BETTs v1 (Sui Testnet)',
+      question: draft.question,
+      category: draft.category,
+      isPrivate: draft.isPrivate,
+      deadlineIso: draft.deadlineIso,
+      timezone: draft.timezone,
+      resolutionTier: draft.resolutionTier,
+      resolutionSource: draft.resolutionSource,
+      voidRules: draft.voidRules,
+      rakeBps: draft.isPrivate ? 50 : 100,
+      createdAt: new Date().toISOString(),
+    }
+
+    const walrus = await publishRulesToWalrus(rulesPayload)
+    const id = `room-${Date.now().toString(36)}`
+    const inviteCode = `${draft.category.slice(0, 3).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
+
+    const themeMap: Record<Room['category'], Room['bannerTheme']> = {
+      'Friend Rooms': 'friend',
+      'World Cup': 'worldcup',
+      '$LOFI': 'lofi',
+      Sui: 'sui',
+      Crypto: 'crypto',
+      Sports: 'sports',
+    }
+
+    const stakeAmt = initialSide && initialStake && initialStake > 0 ? initialStake : 0
+    const initialTx = stakeAmt > 0 ? randomTxDigest() : ''
+
+    const newRoom: Room = {
+      id,
+      question: draft.question,
+      category: draft.category,
+      isPrivate: draft.isPrivate,
+      inviteCode,
+      creatorHandle: creator,
+      resolverHandle: draft.resolutionTier === 'Objective Oracle / API' ? 'oracle.betts.sui' : creator,
+      resolutionTier: draft.resolutionTier,
+      resolutionSource: draft.resolutionSource,
+      voidRules: draft.voidRules,
+      deadlineIso: draft.deadlineIso,
+      timezone: draft.timezone,
+      minStakeUsdc: 1,
+      suggestedOddsLabel: draft.suggestedOddsLabel,
+      rakeBps: draft.isPrivate ? 50 : 100,
+      yesPoolUsdc: initialSide === 'YES' ? stakeAmt : 0,
+      noPoolUsdc: initialSide === 'NO' ? stakeAmt : 0,
+      status: 'OPEN',
+      rulesWalrusBlobId: walrus.blobId,
+      rulesHash: walrus.rulesHash,
+      escrowObjectId: randomTxDigest(),
+      bannerTheme: themeMap[draft.category],
+      stakes: stakeAmt > 0 && initialSide
+        ? [
+            {
+              id: `st-${Date.now()}`,
+              playerHandle: creator,
+              playerAddress: user.address,
+              side: initialSide,
+              amountUsdc: stakeAmt,
+              timestamp: 'Just now',
+              txDigest: initialTx,
+            },
+          ]
+        : [],
+      messages: [
+        {
+          id: `msg-${Date.now()}`,
+          sender: 'BETTs Escrow',
+          text: `Rules locked on Walrus (${walrus.blobId.slice(0, 18)}...) before stakes. Share invite code ${inviteCode} with your friends.`,
+          timestamp: 'Just now',
+          isSystem: true,
+        },
+      ],
+    }
+
+    setRooms((prev) => [newRoom, ...prev])
+
+    if (stakeAmt > 0 && user.connected) {
+      setUser((prev) => ({
+        ...prev,
+        testnetUsdcBalance: Math.max(0, Math.round((prev.testnetUsdcBalance - stakeAmt) * 100) / 100),
+        limits: {
+          ...prev.limits,
+          stakedTodayUsdc: Math.round((prev.limits.stakedTodayUsdc + stakeAmt) * 100) / 100,
+        },
+      }))
+    }
+
+    return newRoom
+  }
+
+  const sendRoomMessage = (roomId: string, text: string) => {
+    const trimmed = text.trim()
+    if (!trimmed) return
+    const sender = user.connected ? user.handle : 'guest.betts.sui'
+    setRooms((prev) =>
+      prev.map((r) =>
+        r.id === roomId
+          ? {
+              ...r,
+              messages: [
+                ...r.messages,
+                {
+                  id: `msg-${Date.now()}`,
+                  sender,
+                  text: trimmed,
+                  timestamp: 'Just now',
+                },
+              ],
+            }
+          : r,
+      ),
+    )
+  }
+
+  const proposeResolution = async (roomId: string, outcome: 'YES' | 'NO', evidenceSummary: string) => {
+    const walrus = await publishRulesToWalrus({
+      roomId,
+      proposedOutcome: outcome,
+      evidenceSummary,
+      proposedBy: user.handle,
+      proposedAt: new Date().toISOString(),
+    })
+
+    setRooms((prev) =>
+      prev.map((r) =>
+        r.id === roomId
+          ? {
+              ...r,
+              status: 'PROPOSED',
+              proposedOutcome: outcome,
+              evidenceSummary,
+              evidenceWalrusBlobId: walrus.blobId,
+              messages: [
+                ...r.messages,
+                {
+                  id: `msg-${Date.now()}`,
+                  sender: 'BETTs Escrow',
+                  text: `Resolution proposed: ${outcome}. Evidence anchored on Walrus (${walrus.blobId.slice(0, 16)}...). 24h dispute window started.`,
+                  timestamp: 'Just now',
+                  isSystem: true,
+                },
+              ],
+            }
+          : r,
+      ),
+    )
+  }
+
+  const raiseDispute = (roomId: string, reason: string) => {
+    const challenger = user.connected ? user.handle : 'challenger.betts.sui'
+    setRooms((prev) =>
+      prev.map((r) =>
+        r.id === roomId
+          ? {
+              ...r,
+              status: 'DISPUTED',
+              disputeReason: reason,
+              disputeChallenger: challenger,
+              messages: [
+                ...r.messages,
+                {
+                  id: `msg-${Date.now()}`,
+                  sender: 'BETTs Escrow',
+                  text: `Dispute raised by ${challenger}: "${reason}". Escalated to Arbitrator queue.`,
+                  timestamp: 'Just now',
+                  isSystem: true,
+                },
+              ],
+            }
+          : r,
+      ),
+    )
+  }
+
+  const finalizeOrArbitrate = (
+    roomId: string,
+    outcome: 'YES' | 'NO' | 'VOID',
+    resolverLabel: string,
+  ): TrustReceipt | null => {
+    const target = rooms.find((r) => r.id === roomId)
+    if (!target) return null
+
+    const totalPot = target.yesPoolUsdc + target.noPoolUsdc
+    const isVoid = outcome === 'VOID'
+    const rakeUsdc = isVoid ? 0 : Math.round(((totalPot * target.rakeBps) / 10_000) * 100) / 100
+    const netDistributableUsdc = Math.round((totalPot - rakeUsdc) * 100) / 100
+    const platformShareUsdc = isVoid ? 0 : Math.round(rakeUsdc * 0.5 * 100) / 100
+    const creatorRewardUsdc = isVoid ? 0 : Math.round(rakeUsdc * 0.2 * 100) / 100
+    const cashbackUsdc = isVoid ? 0 : Math.round(rakeUsdc * 0.2 * 100) / 100
+    const disputeReserveUsdc = isVoid
+      ? 0
+      : Math.round(Math.max(0, rakeUsdc - platformShareUsdc - creatorRewardUsdc - cashbackUsdc) * 100) / 100
+
+    const receipt: TrustReceipt = {
+      roomId: target.id,
+      rulesWalrusBlobId: target.rulesWalrusBlobId,
+      rulesHash: target.rulesHash,
+      evidenceWalrusBlobId: target.evidenceWalrusBlobId,
+      escrowTxDigest: target.escrowObjectId,
+      payoutTxDigest: randomTxDigest(),
+      finalOutcome: outcome,
+      totalPotUsdc: Math.round(totalPot * 100) / 100,
+      rakeBps: isVoid ? 0 : target.rakeBps,
+      rakeUsdc,
+      platformShareUsdc,
+      creatorRewardUsdc,
+      cashbackUsdc,
+      disputeReserveUsdc,
+      netDistributableUsdc,
+      resolverUsed: resolverLabel,
+      settledAt: new Date().toISOString(),
+    }
+
+    setRooms((prev) =>
+      prev.map((r) =>
+        r.id === roomId
+          ? {
+              ...r,
+              status: isVoid ? 'VOIDED' : 'SETTLED',
+              receipt,
+              messages: [
+                ...r.messages,
+                {
+                  id: `msg-${Date.now()}`,
+                  sender: 'BETTs Escrow',
+                  text: isVoid
+                    ? `Room VOIDED by ${resolverLabel}. 0% rake — 100% of stakes automatically refunded.`
+                    : `Room SETTLED (${outcome} wins) by ${resolverLabel}. Net pot $${netDistributableUsdc.toFixed(2)} paid automatically. Trust Receipt issued.`,
+                  timestamp: 'Just now',
+                  isSystem: true,
+                },
+              ],
+            }
+          : r,
+      ),
+    )
+
+    // Credit connected user's balance with winning share or 100% void refund
+    const userStakes = target.stakes.filter((s) => s.playerHandle === user.handle)
+    const userTotalStaked = userStakes.reduce((sum, s) => sum + s.amountUsdc, 0)
+    let userPayout = 0
+    if (isVoid) {
+      userPayout = userTotalStaked
+    } else {
+      const winSideTotal = outcome === 'YES' ? target.yesPoolUsdc : target.noPoolUsdc
+      const userWinStake = userStakes
+        .filter((s) => s.side === outcome)
+        .reduce((sum, s) => sum + s.amountUsdc, 0)
+      if (winSideTotal > 0 && userWinStake > 0) {
+        userPayout = Math.round((userWinStake / winSideTotal) * netDistributableUsdc * 100) / 100
+      }
+    }
+
+    setUser((prev) => ({
+      ...prev,
+      testnetUsdcBalance: Math.round((prev.testnetUsdcBalance + userPayout) * 100) / 100,
+      cashbackEarnedUsdc: isVoid
+        ? prev.cashbackEarnedUsdc
+        : Math.round((prev.cashbackEarnedUsdc + receipt.cashbackUsdc) * 100) / 100,
+      creatorEarningsUsdc:
+        !isVoid && target.creatorHandle === prev.handle
+          ? Math.round((prev.creatorEarningsUsdc + receipt.creatorRewardUsdc) * 100) / 100
+          : prev.creatorEarningsUsdc,
+    }))
+
+    return receipt
+  }
+
+  const rematchRoom = async (sourceRoomId: string): Promise<Room | null> => {
+    const src = rooms.find((r) => r.id === sourceRoomId)
+    if (!src) return null
+    return createRoomFromDraft({
+      question: `${src.question.replace(/\?$/, '')} (Rematch)?`,
+      category: src.category,
+      isPrivate: src.isPrivate,
+      yesLabel: 'YES',
+      noLabel: 'NO',
+      suggestedStakeUsdc: src.minStakeUsdc,
+      suggestedOddsLabel: src.suggestedOddsLabel ?? '1:1 Rematch',
+      deadlineIso: new Date(Date.now() + 3 * 86400 * 1000).toISOString().slice(0, 16),
+      timezone: src.timezone,
+      resolutionTier: src.resolutionTier,
+      resolutionSource: src.resolutionSource,
+      voidRules: src.voidRules,
+      ambiguityWarnings: [],
+    })
+  }
+
+  return (
+    <BettsContext.Provider
+      value={{
+        rooms,
+        user,
+        claimedHandles,
+        walletModalOpen,
+        authModalMode,
+        setWalletModalOpen,
+        openAuthModal,
+        signInWithProvider,
+        claimPermanentHandle,
+        updateProfileMeta,
+        withdrawUsdc,
+        claimDailyXp,
+        disconnectUser,
+        claimTestnetUsdcFaucet,
+        updateResponsibleLimits,
+        placeBetInRoom,
+        createRoomFromDraft,
+        sendRoomMessage,
+        proposeResolution,
+        raiseDispute,
+        finalizeOrArbitrate,
+        rematchRoom,
+      }}
+    >
+      {children}
+    </BettsContext.Provider>
+  )
+}
+
+export function useBetts() {
+  const ctx = useContext(BettsContext)
+  if (!ctx) throw new Error('useBetts must be used inside BettsProvider')
+  return ctx
+}

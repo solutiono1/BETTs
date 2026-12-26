@@ -1,0 +1,19 @@
+# Dependencies & builds
+node_modules/
+dist/
+build/
+contracts/**/build/
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Internal strategy / private notes (remove this line if you want /internal pushed)
+internal/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.vscode/
+*.log
