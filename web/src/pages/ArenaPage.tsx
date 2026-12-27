@@ -8,7 +8,7 @@ import {
   MinesDuelArt2D,
   MultiplayerIcon2D,
   PocketDiceArt2D,
-  RouletteArt2D,
+  YetiPongArt2D,
 } from '../components/GameArt2D'
 import { Navbar } from '../components/Navbar'
 import { useBetts } from '../context/BettsContext'
@@ -36,13 +36,14 @@ const ORIGINALS: OriginalGame[] = [
     renderArt: () => <PocketDiceArt2D className="w-28 h-28 drop-shadow-[0_12px_18px_rgba(0,0,0,0.35)]" />,
   },
   {
-    id: 'roulette',
-    title: 'ROULETTE',
-    mode: 'Multiplayer',
-    status: 'SOON',
-    bgStyle: 'linear-gradient(180deg, #1e1b4b 0%, #4338ca 62%, #60a5fa 100%)',
+    id: 'yeti-pong',
+    title: 'YETI PONG',
+    mode: 'Dual',
+    status: 'LIVE',
+    route: '/arena/yeti-pong',
+    bgStyle: 'linear-gradient(180deg, #1b0f18 0%, #991b1b 60%, #ef4444 100%)',
     feeLabel: '1% Fee',
-    renderArt: () => <RouletteArt2D className="w-28 h-28 drop-shadow-[0_12px_18px_rgba(0,0,0,0.35)]" />,
+    renderArt: () => <YetiPongArt2D className="w-28 h-28 drop-shadow-[0_12px_18px_rgba(0,0,0,0.35)]" />,
   },
   {
     id: 'keno',

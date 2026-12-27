@@ -14,6 +14,7 @@ import { PocketDicePage } from './pages/PocketDicePage'
 import { ProfilePage } from './pages/ProfilePage'
 import { RoomDetailPage } from './pages/RoomDetailPage'
 import { XpPage } from './pages/XpPage'
+import { YetiPongPage } from './pages/YetiPongPage'
 
 export function App() {
   return (
@@ -24,6 +25,7 @@ export function App() {
           <Route path="/markets" element={<MarketsPage />} />
           <Route path="/arena" element={<ArenaPage />} />
           <Route path="/arena/pocket-dice" element={<PocketDicePage />} />
+          <Route path="/arena/yeti-pong" element={<YetiPongPage />} />
           <Route path="/create" element={<CreateRoomPage />} />
           <Route path="/room/:id" element={<RoomDetailPage />} />
           <Route path="/deposit" element={<DepositPage />} />

@@ -145,6 +145,35 @@ export function KenoArt2D({ className = 'w-28 h-28' }: { className?: string }) {
   )
 }
 
+export function YetiPongArt2D({ className = 'w-28 h-28' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 120 120" fill="none" className={className} aria-hidden="true">
+      {/* Back row cups */}
+      <g>
+        <path d="M22 44H46L42 74H26L22 44Z" fill="#dc2626" stroke="#0f172a" strokeWidth="3" strokeLinejoin="round" />
+        <ellipse cx="34" cy="44" rx="12" ry="4.5" fill="#f8fafc" stroke="#0f172a" strokeWidth="2.5" />
+        <ellipse cx="34" cy="44" rx="8" ry="2.5" fill="#fbbf24" />
+      </g>
+      <g>
+        <path d="M74 44H98L94 74H78L74 44Z" fill="#dc2626" stroke="#0f172a" strokeWidth="3" strokeLinejoin="round" />
+        <ellipse cx="86" cy="44" rx="12" ry="4.5" fill="#f8fafc" stroke="#0f172a" strokeWidth="2.5" />
+        <ellipse cx="86" cy="44" rx="8" ry="2.5" fill="#fbbf24" />
+      </g>
+      {/* Center front cup (Death Cup / Yeti Cup) */}
+      <g>
+        <path d="M44 54H76L71 96H49L44 54Z" fill="#ef4444" stroke="#0f172a" strokeWidth="3.5" strokeLinejoin="round" />
+        <ellipse cx="60" cy="54" rx="16" ry="5.5" fill="#ffffff" stroke="#0f172a" strokeWidth="3" />
+        <ellipse cx="60" cy="54" rx="11" ry="3.2" fill="#38bdf8" />
+        <path d="M51 69H69M52 78H68" stroke="#ffffff" strokeOpacity="0.45" strokeWidth="2.5" strokeLinecap="round" />
+      </g>
+      {/* Flying ping-pong ball + arc */}
+      <path d="M24 22C40 12 54 16 60 32" stroke="#ffffff" strokeWidth="2.5" strokeDasharray="5 4" strokeLinecap="round" />
+      <circle cx="62" cy="34" r="9.5" fill="#ffffff" stroke="#0f172a" strokeWidth="3" />
+      <circle cx="59" cy="31" r="2.5" fill="#e2e8f0" />
+    </svg>
+  )
+}
+
 export function RouletteArt2D({ className = 'w-28 h-28' }: { className?: string }) {
   return (
     <svg viewBox="0 0 120 120" fill="none" className={className} aria-hidden="true">

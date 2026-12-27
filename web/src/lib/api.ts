@@ -1,4 +1,20 @@
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:4000'
+export const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:4000'
+
+export async function fetchServerRooms() {
+  try {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 3500)
+    const res = await fetch(`${API_BASE}/api/rooms`, { signal: controller.signal })
+    clearTimeout(timer)
+    if (res.ok) {
+      const data = (await res.json()) as { rooms?: unknown[] }
+      return Array.isArray(data.rooms) ? data.rooms : []
+    }
+  } catch {
+    // offline fallback
+  }
+  return []
+}
 
 export interface DuplicateMatch {
   id: string
