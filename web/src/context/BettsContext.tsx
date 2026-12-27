@@ -1,6 +1,15 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { SEED_ROOMS } from '../data/seedRooms'
-import { API_BASE, fetchServerRooms, sendTipToServer, syncRoomToServer } from '../lib/api'
+import {
+  API_BASE,
+  anchorReceiptOnChainApi,
+  claimHandleOnChainApi,
+  createRoomOnChainApi,
+  fetchServerRooms,
+  placeBetOnChainApi,
+  sendTipToServer,
+  syncRoomToServer,
+} from '../lib/api'
 import { publishRulesToWalrus, randomTxDigest } from '../lib/walrus'
 import type {
   AIDraftResult,
@@ -76,6 +85,7 @@ interface BettsContextValue {
   raiseDispute: (roomId: string, reason: string) => void
   finalizeOrArbitrate: (roomId: string, outcome: 'YES' | 'NO' | 'VOID', resolverLabel: string) => TrustReceipt | null
   rematchRoom: (sourceRoomId: string) => Promise<Room | null>
+  adjustGameBalance: (deltaUsdc: number, xpGain?: number) => { ok: boolean; error?: string }
 }
 
 const BettsContext = createContext<BettsContextValue | null>(null)
@@ -208,6 +218,11 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
         address: '0x1a9f4c8e2b7d...77cc',
         sponsoredGasEnabled: true,
       }))
+      void claimHandleOnChainApi(clean).then((res) => {
+        if (res?.onChain && res.userAddress) {
+          setUser((prev) => ({ ...prev, address: res.userAddress! }))
+        }
+      })
       setWalletModalOpen(false)
       return { ok: true }
     }
@@ -240,6 +255,11 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
       handle: `${clean}.betts.sui`,
       handleClaimed: true,
     }))
+    void claimHandleOnChainApi(clean).then((res) => {
+      if (res?.onChain && res.userAddress) {
+        setUser((prev) => ({ ...prev, address: res.userAddress! }))
+      }
+    })
     return { ok: true }
   }
 
@@ -358,16 +378,19 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
     }
 
     const txDigest = randomTxDigest()
+    const stakeId = `st-${Date.now()}`
+    let targetEscrowObjectId = ''
     setRooms((prev) =>
       prev.map((room) => {
         if (room.id !== roomId) return room
+        targetEscrowObjectId = room.escrowObjectId
         const updated: Room = {
           ...room,
           yesPoolUsdc: room.yesPoolUsdc + (side === 'YES' ? amountUsdc : 0),
           noPoolUsdc: room.noPoolUsdc + (side === 'NO' ? amountUsdc : 0),
           stakes: [
             {
-              id: `st-${Date.now()}`,
+              id: stakeId,
               playerHandle: user.handle,
               playerAddress: user.address,
               side,
@@ -392,6 +415,23 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
         return updated
       }),
     )
+
+    if (targetEscrowObjectId.startsWith('0x') && targetEscrowObjectId.length === 66) {
+      void placeBetOnChainApi({ roomObjectId: targetEscrowObjectId, side }).then((res) => {
+        if (!res?.onChain || !res.txDigest) return
+        setRooms((prev) =>
+          prev.map((room) => {
+            if (room.id !== roomId) return room
+            const updated: Room = {
+              ...room,
+              stakes: room.stakes.map((s) => (s.id === stakeId ? { ...s, txDigest: res.txDigest! } : s)),
+            }
+            void syncRoomToServer(updated)
+            return updated
+          }),
+        )
+      })
+    }
 
     setUser((prev) => ({
       ...prev,
@@ -427,6 +467,14 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
     }
 
     const walrus = await publishRulesToWalrus(rulesPayload)
+    const onChain = await createRoomOnChainApi({
+      question: draft.question,
+      category: draft.category,
+      isPrivate: draft.isPrivate,
+      rulesWalrusBlobId: walrus.blobId,
+      rulesHashHex: walrus.rulesHash,
+      deadlineMs: Date.parse(draft.deadlineIso) || Date.now() + 86_400_000,
+    })
     const id = `room-${Date.now().toString(36)}`
     const inviteCode = `${draft.category.slice(0, 3).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
 
@@ -465,7 +513,7 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
       status: 'OPEN',
       rulesWalrusBlobId: walrus.blobId,
       rulesHash: walrus.rulesHash,
-      escrowObjectId: randomTxDigest(),
+      escrowObjectId: onChain?.onChain && onChain.roomObjectId ? onChain.roomObjectId : randomTxDigest(),
       bannerTheme: themeMap[draft.category],
       stakes: stakeAmt > 0 && initialSide
         ? [
@@ -720,6 +768,26 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
       }),
     )
 
+    void anchorReceiptOnChainApi({
+      roomId: target.id,
+      outcome,
+      rulesWalrusBlobId: target.rulesWalrusBlobId,
+      rulesHashHex: target.rulesHash,
+    }).then((res) => {
+      if (!res?.onChain || !res.txDigest) return
+      setRooms((prev) =>
+        prev.map((r) => {
+          if (r.id !== roomId || !r.receipt) return r
+          const updated: Room = {
+            ...r,
+            receipt: { ...r.receipt, payoutTxDigest: res.txDigest! },
+          }
+          void syncRoomToServer(updated)
+          return updated
+        }),
+      )
+    })
+
     // Credit connected user's balance with winning share or 100% void refund
     const userStakes = target.stakes.filter((s) => s.playerHandle === user.handle)
     const userTotalStaked = userStakes.reduce((sum, s) => sum + s.amountUsdc, 0)
@@ -798,6 +866,21 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
         raiseDispute,
         finalizeOrArbitrate,
         rematchRoom,
+        adjustGameBalance: (deltaUsdc: number, xpGain = 0) => {
+          if (!user.connected) {
+            openAuthModal('signup')
+            return { ok: false, error: 'Sign in first to play PvP games.' }
+          }
+          if (deltaUsdc < 0 && user.testnetUsdcBalance + deltaUsdc < 0) {
+            return { ok: false, error: 'Insufficient Testnet USDC. Claim free Testnet USDC in your wallet.' }
+          }
+          setUser((prev) => ({
+            ...prev,
+            testnetUsdcBalance: Math.max(0, Math.round((prev.testnetUsdcBalance + deltaUsdc) * 100) / 100),
+            xp: (prev.xp ?? 0) + Math.max(0, xpGain),
+          }))
+          return { ok: true }
+        },
       }}
     >
       {children}
