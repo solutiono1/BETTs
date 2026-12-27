@@ -345,7 +345,8 @@ module betts::escrow {
         let now = clock::timestamp_ms(clock);
         assert!(now >= room.proposed_at_ms + room.dispute_window_ms, EDisputeWindowNotElapsed);
 
-        settle_internal(config, room, room.proposed_outcome, ctx);
+        let outcome = room.proposed_outcome;
+        settle_internal(config, room, outcome, ctx);
     }
 
     // ===== Arbitrator Settlement (For Disputed Rooms) =====

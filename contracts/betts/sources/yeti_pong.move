@@ -92,8 +92,8 @@ module betts::yeti_pong {
             treasury,
             stage: STAGE_OPEN,
             pot: coin::into_balance(payment),
-            cups: vector::empty(),
-            revealed: vector::empty(),
+            cups: vector[],
+            revealed: vector[],
             safe_remaining: 7, // 6 safe + 1 shield
             turn: 0,
             turn_deadline_ms: 0,
@@ -208,12 +208,14 @@ module betts::yeti_pong {
         });
 
         // Check win conditions
+        let pa = m.player_a;
+        let pb = m.player_b;
         if (m.score_a >= TARGET_SCORE) {
-            settle_winner(m, m.player_a, ctx);
+            settle_winner(m, pa, ctx);
         } else if (m.score_b >= TARGET_SCORE) {
-            settle_winner(m, m.player_b, ctx);
+            settle_winner(m, pb, ctx);
         } else if (m.safe_remaining == 0) {
-            let win_addr = if (m.score_a >= m.score_b) { m.player_a } else { m.player_b };
+            let win_addr = if (m.score_a >= m.score_b) { pa } else { pb };
             settle_winner(m, win_addr, ctx);
         } else {
             m.turn = if (is_a) { 1 } else { 0 };
