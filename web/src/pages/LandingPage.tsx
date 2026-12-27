@@ -22,32 +22,33 @@ export function LandingPage() {
   const [menuOpen, setMenuOpen] = useState(false)
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-[#0e1726] select-none">
-      {/* Full-bleed illustrated Lofi Yeti baseball hero with SUI / BETTs outfield wall */}
+    <div className="relative min-h-[100svh] w-full overflow-hidden bg-[#0e1726] flex flex-col justify-between select-none">
+      {/* Full-bleed illustrated Lofi Yeti baseball hero — framed on Yeti face for mobile */}
       <img
         src="/hero-yeti.jpg"
         alt="Lofi the Yeti pitcher in SUI BETTs stadium"
-        className="absolute inset-0 w-full h-full object-cover object-center"
+        className="absolute inset-0 w-full h-full object-cover object-[70%_center] sm:object-center"
       />
 
-      {/* Subtle vignette for crisp legibility on desktop + bottom scrim on mobile */}
+      {/* Desktop left-to-right scrim */}
       <div
-        className="absolute inset-0 pointer-events-none"
+        className="absolute inset-0 pointer-events-none hidden sm:block"
         style={{
           background:
-            'linear-gradient(90deg, rgba(10,18,32,0.56) 0%, rgba(10,18,32,0.16) 48%, rgba(10,18,32,0.08) 100%)',
+            'linear-gradient(90deg, rgba(10,18,32,0.58) 0%, rgba(10,18,32,0.18) 48%, rgba(10,18,32,0.08) 100%)',
         }}
       />
+      {/* Mobile bottom-to-top scrim so Yeti stays visible up top and text pops cleanly below */}
       <div
         className="absolute inset-0 pointer-events-none sm:hidden"
         style={{
           background:
-            'linear-gradient(0deg, rgba(10,18,32,0.78) 0%, rgba(10,18,32,0.28) 42%, rgba(10,18,32,0.1) 100%)',
+            'linear-gradient(0deg, rgba(8,15,28,0.92) 0%, rgba(8,15,28,0.62) 38%, rgba(8,15,28,0.12) 72%, rgba(8,15,28,0.35) 100%)',
         }}
       />
 
-      {/* Top Bar — exact prototype placement */}
-      <header className="relative z-30 flex items-center justify-between px-6 sm:px-10 pt-6 sm:pt-7">
+      {/* Top Bar */}
+      <header className="relative z-30 flex items-center justify-between px-5 sm:px-10 pt-5 sm:pt-7">
         <Link
           to="/"
           className="inline-flex items-center gap-2 text-white drop-shadow hover:opacity-90 transition"
@@ -55,24 +56,24 @@ export function LandingPage() {
           <img
             src="/betts-logo.png"
             alt="BETTs logo"
-            className="w-10 h-10 sm:w-11 sm:h-11 object-contain drop-shadow-md"
+            className="w-9 h-9 sm:w-11 sm:h-11 object-contain drop-shadow-md"
           />
-          <span className="brand-wordmark text-[24px] sm:text-[26px]">BETTs</span>
+          <span className="brand-wordmark text-[22px] sm:text-[26px]">BETTs</span>
         </Link>
 
         <button
           onClick={() => setMenuOpen((v) => !v)}
           aria-label={menuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          className="w-11 h-11 rounded-full bg-white text-[#111827] shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition cursor-pointer"
+          className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white text-[#111827] shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition cursor-pointer"
         >
           {menuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
         </button>
       </header>
 
-      {/* Prototype Oversized Tilted Pill Nav Overlay */}
+      {/* Oversized Tilted Pill Nav Overlay */}
       {menuOpen && (
         <div
-          className="fixed inset-0 z-20 flex items-center justify-center px-4 bg-slate-950/25 backdrop-blur-[2px]"
+          className="fixed inset-0 z-20 flex items-center justify-center px-4 bg-slate-950/35 backdrop-blur-[3px]"
           onClick={() => setMenuOpen(false)}
         >
           <div
@@ -80,51 +81,50 @@ export function LandingPage() {
             onClick={(e) => e.stopPropagation()}
           >
             <Link
+              to="/arena"
+              className="pill-nav-text whitespace-nowrap bg-white text-[#111827] rounded-full px-10 sm:px-12 lg:px-16 py-4 sm:py-7 lg:py-10 text-2xl sm:text-3xl lg:text-[44px] shadow-2xl -rotate-6 hover:scale-105 hover:-rotate-3 transition"
+            >
+              pvp games
+            </Link>
+            <Link
               to="/markets"
-              className="pill-nav-text whitespace-nowrap bg-white text-[#111827] rounded-full px-10 sm:px-12 lg:px-16 py-5 sm:py-7 lg:py-10 text-2xl sm:text-3xl lg:text-[44px] shadow-2xl -rotate-6 hover:scale-105 hover:-rotate-3 transition"
+              className="pill-nav-text whitespace-nowrap bg-white text-[#111827] rounded-full px-10 sm:px-12 lg:px-16 py-4 sm:py-7 lg:py-10 text-2xl sm:text-3xl lg:text-[44px] shadow-2xl rotate-6 hover:scale-105 hover:rotate-3 transition"
             >
               markets
             </Link>
             <Link
               to="/how-it-works"
-              className="pill-nav-text whitespace-nowrap bg-white text-[#111827] rounded-full px-8 sm:px-10 lg:px-14 py-5 sm:py-7 lg:py-10 text-2xl sm:text-3xl lg:text-[44px] shadow-2xl rotate-6 hover:scale-105 hover:rotate-3 transition"
+              className="pill-nav-text whitespace-nowrap bg-[#bdd6f2] text-[#0f172a] rounded-full px-9 sm:px-12 lg:px-14 py-4 sm:py-7 lg:py-10 text-2xl sm:text-3xl lg:text-[44px] shadow-2xl -rotate-3 hover:scale-105 hover:rotate-0 transition"
             >
               how it works
-            </Link>
-            <Link
-              to="/about"
-              className="pill-nav-text whitespace-nowrap bg-[#bdd6f2] text-white rounded-full px-12 sm:px-14 lg:px-20 py-5 sm:py-7 lg:py-10 text-2xl sm:text-3xl lg:text-[44px] shadow-2xl rotate-4 hover:scale-105 hover:rotate-1 transition"
-            >
-              about
             </Link>
           </div>
         </div>
       )}
 
-      {/* Bottom Row: Hero Copy & White Pill CTA (left) + X & Discord Socials (right) */}
-      <main className="relative z-10 min-h-[calc(100vh-84px)] flex flex-col justify-end px-6 sm:px-12 pb-12 sm:pb-14">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-6">
-          <div className="max-w-xl">
-            <h1 className="hero-display-text text-white text-5xl sm:text-[66px]">
-              Bet Friends.
-              <br />
-              Not The House.
+      {/* Bottom Hero Copy & CTAs — locked to crisp 2 lines on mobile & desktop */}
+      <main className="relative z-10 px-5 sm:px-12 pb-8 sm:pb-14 pt-6">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-5">
+          <div className="w-full sm:max-w-xl">
+            <h1 className="hero-display-text text-white text-[34px] sm:text-[66px]">
+              <span className="block whitespace-nowrap">Bet Friends.</span>
+              <span className="block whitespace-nowrap">Not The House.</span>
             </h1>
-            <p className="text-white/95 text-sm sm:text-[15px] font-normal mt-3.5 drop-shadow">
-              Funds locked on Sui. Rules locked on Walrus. Payout automatic.
+            <p className="text-white/90 text-[13px] sm:text-[15px] font-normal mt-2.5 sm:mt-3.5 drop-shadow leading-snug max-w-sm sm:max-w-none">
+              Funds locked on Sui. Rules on Walrus. Payout automatic.
             </p>
 
-            <div className="mt-6 flex flex-wrap items-center gap-3">
+            <div className="mt-5 sm:mt-6 flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-3">
               <Link
                 to="/arena"
-                className="inline-flex items-center justify-center gap-2 bg-white text-[#111827] font-medium text-sm px-12 py-3.5 rounded-full shadow-xl hover:bg-[#f1f5f9] transition"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-white text-[#111827] font-semibold text-sm px-10 py-3.5 rounded-full shadow-xl hover:bg-[#f1f5f9] transition"
               >
                 Play PvP Games
                 <ArrowUpRight className="w-4 h-4" />
               </Link>
               <Link
                 to="/markets"
-                className="inline-flex items-center justify-center gap-2 bg-[#2d4363]/90 text-white border border-white/25 font-medium text-sm px-7 py-3.5 rounded-full shadow-xl hover:bg-[#2d4363] transition"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#2d4363]/95 text-white border border-white/25 font-semibold text-sm px-7 py-3.5 rounded-full shadow-xl hover:bg-[#2d4363] transition"
               >
                 Enter Predictions
               </Link>
@@ -132,25 +132,30 @@ export function LandingPage() {
           </div>
 
           {/* X & Discord Social Buttons */}
-          <div className="flex items-center gap-3">
-            <a
-              href="https://x.com/lofitheyeti"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="BETTs on X"
-              className="w-11 h-11 rounded-full bg-white text-[#111827] shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition"
-            >
-              <XLogo className="w-4 h-4" />
-            </a>
-            <a
-              href="https://discord.com"
-              target="_blank"
-              rel="noreferrer"
-              aria-label="BETTs on Discord"
-              className="w-11 h-11 rounded-full bg-white text-[#111827] shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition"
-            >
-              <DiscordLogo className="w-5 h-5" />
-            </a>
+          <div className="flex items-center justify-between sm:justify-end gap-3 pt-1 sm:pt-0">
+            <span className="text-[11px] font-medium text-white/65 sm:hidden">
+              Sui Testnet · CLAY III
+            </span>
+            <div className="flex items-center gap-2.5">
+              <a
+                href="https://x.com/lofitheyeti"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="BETTs on X"
+                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white text-[#111827] shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition"
+              >
+                <XLogo className="w-4 h-4" />
+              </a>
+              <a
+                href="https://discord.com"
+                target="_blank"
+                rel="noreferrer"
+                aria-label="BETTs on Discord"
+                className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white text-[#111827] shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition"
+              >
+                <DiscordLogo className="w-5 h-5" />
+              </a>
+            </div>
           </div>
         </div>
       </main>

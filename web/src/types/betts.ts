@@ -1,4 +1,12 @@
-export type RoomCategory = 'Friend Rooms' | 'World Cup' | '$LOFI' | 'Sui' | 'Crypto' | 'Sports'
+export type RoomCategory =
+  | 'Friend Rooms'
+  | 'Sports'
+  | 'Crypto'
+  | 'Sui'
+  | '$LOFI'
+  | 'Mentions'
+  | 'Attention'
+  | 'Accountability'
 
 export type RoomStatus = 'OPEN' | 'PROPOSED' | 'DISPUTED' | 'SETTLED' | 'VOIDED'
 
@@ -73,7 +81,8 @@ export interface Room {
   rulesWalrusBlobId: string
   rulesHash: string
   escrowObjectId: string
-  bannerTheme: 'sui' | 'lofi' | 'worldcup' | 'sports' | 'crypto' | 'friend'
+  canonicalParentId?: string
+  bannerTheme: 'sui' | 'lofi' | 'worldcup' | 'sports' | 'crypto' | 'friend' | 'mentions' | 'attention' | 'accountability'
   stakes: StakeEntry[]
   messages: RoomMessage[]
   receipt?: TrustReceipt

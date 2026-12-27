@@ -118,6 +118,63 @@ export function MarketArtwork({ theme, variant }: ArtworkProps) {
     )
   }
 
+  if (theme === 'mentions') {
+    return (
+      <div
+        className={`${sizeClass} relative overflow-hidden flex items-center justify-center bg-gradient-to-br from-[#312e81] via-[#4338ca] to-[#1e1b4b] text-white select-none`}
+      >
+        <div className="text-center px-3">
+          <div className={isThumb ? 'text-[10px] font-bold' : 'text-2xl font-bold tracking-tight'}>
+            {isThumb ? 'SAY' : 'MENTIONS MARKET'}
+          </div>
+          {!isThumb && (
+            <div className="text-xs uppercase tracking-[0.18em] text-indigo-200 mt-1">
+              Transcript Verified · Parimutuel
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  if (theme === 'attention') {
+    return (
+      <div
+        className={`${sizeClass} relative overflow-hidden flex items-center justify-center bg-gradient-to-br from-[#0f172a] via-[#1d4ed8] to-[#0ea5e9] text-white select-none`}
+      >
+        <div className="text-center px-3">
+          <div className={isThumb ? 'text-[10px] font-bold' : 'text-2xl font-bold tracking-tight'}>
+            {isThumb ? 'ATTN' : 'ATTENTION INDEX'}
+          </div>
+          {!isThumb && (
+            <div className="text-xs uppercase tracking-[0.18em] text-sky-200 mt-1">
+              Sui Mindshare · Zero Leverage
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  if (theme === 'accountability') {
+    return (
+      <div
+        className={`${sizeClass} relative overflow-hidden flex items-center justify-center bg-gradient-to-br from-[#064e3b] via-[#047857] to-[#0f172a] text-white select-none`}
+      >
+        <div className="text-center px-3">
+          <div className={isThumb ? 'text-[10px] font-bold' : 'text-2xl font-bold tracking-tight'}>
+            {isThumb ? 'SHIP' : 'BUILD IN PUBLIC'}
+          </div>
+          {!isThumb && (
+            <div className="text-xs uppercase tracking-[0.18em] text-emerald-200 mt-1">
+              Accountability Room · 0.5% Rake
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div
       className={`${sizeClass} relative overflow-hidden flex items-center justify-center bg-gradient-to-br from-[#2d4363] via-[#3b5984] to-[#1e293b] text-white select-none`}

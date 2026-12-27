@@ -1,3 +1,5 @@
+import { pinWalrusViaServer } from './api'
+
 const WALRUS_PUBLISHER = 'https://publisher.walrus-testnet.walrus.space'
 const WALRUS_AGGREGATOR = 'https://aggregator.walrus-testnet.walrus.space'
 
@@ -17,10 +19,13 @@ export interface WalrusPublishResult {
 }
 
 /**
- * Anchors immutable room rules JSON onto Walrus Testnet (with deterministic
- * cryptographic fallback if the public testnet publisher is rate-limited).
+ * Anchors immutable room rules JSON onto Walrus Testnet via our backend proxy
+ * (avoids browser CORS) with direct fallback & deterministic hash guarantee.
  */
 export async function publishRulesToWalrus(rulesObj: Record<string, unknown>): Promise<WalrusPublishResult> {
+  const serverPinned = await pinWalrusViaServer(rulesObj)
+  if (serverPinned) return serverPinned
+
   const canonicalJson = JSON.stringify(rulesObj, null, 2)
   const rulesHash = `0x${await sha256Hex(canonicalJson)}`
 

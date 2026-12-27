@@ -6,6 +6,7 @@ import {
   Check,
   Copy,
   Gavel,
+  Gift,
   Lock,
   Send,
   ShieldCheck,
@@ -23,6 +24,7 @@ export function RoomDetailPage() {
     rooms,
     placeBetInRoom,
     sendRoomMessage,
+    sendRoomTip,
     proposeResolution,
     raiseDispute,
     finalizeOrArbitrate,
@@ -366,9 +368,17 @@ export function RoomDetailPage() {
           {/* Right 5 Cols: Live Room Chat & Escrow Ledger */}
           <div className="lg:col-span-5 space-y-6">
             <div className="betts-card flex flex-col h-[460px]">
-              <div className="px-5 py-4 border-b border-[#edf1f6] flex items-center justify-between">
+              <div className="px-5 py-4 border-b border-[#edf1f6] flex items-center justify-between gap-2">
                 <h2 className="text-sm font-bold text-[#111827]">Room Banter & Escrow Feed</h2>
-                <span className="text-[11px] text-emerald-700 font-semibold">Live</span>
+                <button
+                  type="button"
+                  onClick={() => sendRoomTip(room.id, room.creatorHandle, 1, 'GG! Drink on me')}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 cursor-pointer"
+                  title="Send $1.00 USDC P2P Gift (0% Fee)"
+                >
+                  <Gift className="w-3.5 h-3.5" />
+                  Tip $1 (0% Fee)
+                </button>
               </div>
 
               <div className="flex-1 overflow-y-auto p-5 space-y-3">

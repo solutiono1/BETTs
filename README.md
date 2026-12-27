@@ -1,27 +1,53 @@
 # BETTs
 
-> **Bet your friends, not the house.**  
-> Funds locked before play. Rules locked on Walrus before stakes. Payout automatic on Sui.
+**Bet your friends, not the house.**
 
-Built for **CLAY Hackathon III (Code Like A Yeti · Lofi × Sui)**.
+BETTs turns arguments that already start in group chats into fair, funded PvP rooms on Sui. Friends create a prediction room in plain language; an AI clerk drafts clean terms — sides, stakes, deadline, resolution source and void rules; both sides lock testnet stakes in escrow; chat, evidence and automatic payout or refund follow the published rules, with a verifiable receipt. A PvP game room gives the instant-fun loop.
 
----
+The same event can be played two ways: **Play Publicly** in a public pool, or **Play Privately** in a friend room created from that market and shared by invite link or code.
 
-## What BETTs Is
-**One PvP escrow & referee engine, two modes:**
-1. **PvP Games (`/arena`)** — Pure player-vs-player arcade tables (no house bankroll), starting with **Pocket Dice** (`sui::random` + hidden commit-reveal, 0% fee) and **Yeti Pong** (PvP Beer Pong).
-2. **PvP Prediction Rooms (`/markets`, `/room/:id`)** — Turn any group-chat argument into a fair, funded room with an **AI Room Clerk** that drafts unambiguous terms, locks the rules hash on **Walrus**, and settles via tiered resolution + 24h dispute window + verifiable **Trust Receipt**.
+BETTs is global and stablecoin-first by design: pots are designed to settle in native USDC on Sui, with cross-chain deposit intents and licensed local funding as the payments roadmap.
 
-## Structure
-- `web/` — Vite + React + TypeScript + Tailwind frontend
-- `contracts/betts/` — Sui Move 2024 smart contracts (`betts::escrow`)
-- `internal/` — Private research brief & architecture notes (gitignored by default)
+## Status
 
-## Local Development
+- CLAY Hackathon III build, planning deadline 31 Dec 2026.
+- **Testnet / no-value.** This build is not licensed, not approved for real-money play, and makes no claims about users or volume.
+- Responsible-play caps, 18+ / geo notice, and testnet labelling are part of the MVP scope.
+
+## How it works
+
+1. Create a room from a plain-language argument or a curated market template.
+2. The AI clerk drafts the terms; a human confirms them before the room opens.
+3. Players join by invite link/code and lock testnet stakes in escrow. Rules are hashed and committed before lock.
+4. Dollar outcomes are shown before locking: risk, receive if you win, refund if void.
+5. Resolution follows the agreed path — mutual agreement or a named resolver — with an evidence and dispute window.
+6. Payout or refund is automatic, and the receipt page shows the rules hash, stakes, rake, escrow transaction and payout transaction.
+
+## Architecture
+
+- **Frontend (`web/`):** Vite + React + TypeScript + Tailwind CSS
+- **Smart Contracts (`contracts/betts/`):** Sui Move 2024 (`betts::escrow` — segregated per-room escrow, rules hash locked before stakes, parimutuel payout split, 24h dispute window, 0%-fee void refunds)
+- **Storage & Proofs:** Walrus Testnet for immutable rules JSON & evidence blobs + SHA-256 verification
+- **Identity & Gas:** Sui zkLogin + Enoki Sponsored Gas + permanent one-time `.betts.sui` SuiNS subnames
+- **Package ID (Sui Testnet):** _Pending testnet publish_
+
+## Setup
+
 ```bash
 cd web
 npm install
 npm run dev
 ```
 
-> **Testnet Notice:** This hackathon MVP runs exclusively on **Sui Testnet** with no-value testnet USDC (18+).
+## Roadmap
+
+- One room engine: prediction room (public pool + private friend room) and one PvP game.
+- Attention rooms on Sui, creator/community rooms, accountability and build-in-public rooms.
+- Stablecoin funding routes into native USDC on Sui, verified provider by provider.
+- Staged licensing path before any real-money launch, market by market.
+
+## Known limitations
+
+- Testnet only; no real-money play.
+- Exact CLAY closing time/timezone and prediction-room eligibility still to confirm with the organisers.
+- Funding providers, yield partners and licensing beachhead are not yet chosen.

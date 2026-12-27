@@ -50,12 +50,12 @@ export function Navbar() {
               <span className="brand-wordmark text-[21px] sm:text-[23px]">BETTs</span>
             </Link>
 
-            {/* Segmented Switcher with crisp 2D icons (Image 3 style): PvP Games ↔ Predictions */}
-            <div className="inline-flex items-center bg-[#eef2f6] p-1 rounded-xl border border-[#e2e8f0]">
+            {/* Desktop/Tablet Segmented Switcher (hidden on tiny <640px phones so top row never cramps) */}
+            <div className="hidden sm:inline-flex items-center bg-[#eef2f6] p-1 rounded-xl border border-[#e2e8f0]">
               <button
                 type="button"
                 onClick={() => navigate('/arena')}
-                className={`px-2.5 sm:px-3.5 py-1.5 text-[11.5px] sm:text-xs font-semibold rounded-lg whitespace-nowrap inline-flex items-center gap-1.5 transition cursor-pointer ${
+                className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap inline-flex items-center gap-1.5 transition cursor-pointer ${
                   isArena
                     ? 'bg-[#2d4363] text-white shadow-sm'
                     : 'text-[#64748b] hover:text-[#111827]'
@@ -69,7 +69,7 @@ export function Navbar() {
               <button
                 type="button"
                 onClick={() => navigate('/markets')}
-                className={`px-2.5 sm:px-3.5 py-1.5 text-[11.5px] sm:text-xs font-semibold rounded-lg whitespace-nowrap inline-flex items-center gap-1.5 transition cursor-pointer ${
+                className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap inline-flex items-center gap-1.5 transition cursor-pointer ${
                   !isArena
                     ? 'bg-[#2d4363] text-white shadow-sm'
                     : 'text-[#64748b] hover:text-[#111827]'
@@ -166,8 +166,43 @@ export function Navbar() {
           </div>
         </div>
 
-        {/* Mobile / Tablet compact secondary nav */}
-        <div className="lg:hidden border-t border-[#f1f5f9] px-4 py-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium text-[#64748b]">
+        {/* Mobile dedicated mode switcher + secondary links (zero cramping at 360px) */}
+        <div className="sm:hidden border-t border-[#f1f5f9] px-4 py-2 space-y-2">
+          <div className="grid grid-cols-2 bg-[#eef2f6] p-1 rounded-xl border border-[#e2e8f0]">
+            <button
+              type="button"
+              onClick={() => navigate('/arena')}
+              className={`py-1.5 text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                isArena ? 'bg-[#2d4363] text-white shadow-sm' : 'text-[#64748b]'
+              }`}
+            >
+              PvP Games
+            </button>
+            <button
+              type="button"
+              onClick={() => navigate('/markets')}
+              className={`py-1.5 text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 transition cursor-pointer ${
+                !isArena ? 'bg-[#2d4363] text-white shadow-sm' : 'text-[#64748b]'
+              }`}
+            >
+              Predictions
+            </button>
+          </div>
+          <div className="flex items-center justify-between text-xs font-medium text-[#64748b]">
+            {navItems.map((item) => (
+              <Link
+                key={item.to}
+                to={item.to}
+                className={`whitespace-nowrap ${pathname === item.to ? 'text-[#111827] font-semibold' : ''}`}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </div>
+        </div>
+
+        {/* Tablet compact secondary nav */}
+        <div className="hidden sm:flex lg:hidden border-t border-[#f1f5f9] px-4 py-2 flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium text-[#64748b]">
           {navItems.map((item) => (
             <Link
               key={item.to}

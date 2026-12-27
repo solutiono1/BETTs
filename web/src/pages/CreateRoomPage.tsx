@@ -1,38 +1,67 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { AlertTriangle, CheckCircle2, Lock, Sparkles } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { AlertTriangle, CheckCircle2, Lock, ShieldAlert, Sparkles } from 'lucide-react'
 import { Navbar } from '../components/Navbar'
 import { useBetts } from '../context/BettsContext'
 import { draftRoomFromBanter } from '../lib/aiClerk'
+import { callClerkDraftApi, type DuplicateMatch } from '../lib/api'
 import type { AIDraftResult, ResolutionTier, RoomCategory } from '../types/betts'
 
 const EXAMPLE_PROMPTS = [
-  'Bet me ₦16,000 Arsenal bottle the league match tonight',
-  'Bet me $25 2 to 1 SUI breaks $10 before Q3 2027',
-  'Bet me $10 Chidi shows up late to our 9am lecture Friday',
+  'Bet me $10 Arsenal win tonight',
+  'Will Mysten Labs mention zkLogin in the Sui Keynote?',
+  'Bet me $15 I ship my hackathon demo before Friday',
 ]
 
 export function CreateRoomPage() {
   const navigate = useNavigate()
-  const { createRoomFromDraft, user, setWalletModalOpen } = useBetts()
+  const { rooms, createRoomFromDraft, createPrivateFromTemplate, user, openAuthModal } = useBetts()
 
   const [banter, setBanter] = useState('')
   const [draft, setDraft] = useState<AIDraftResult | null>(null)
+  const [safetyFlags, setSafetyFlags] = useState<string[]>([])
+  const [duplicateMatch, setDuplicateMatch] = useState<DuplicateMatch | null>(null)
+  const [usedLLM, setUsedLLM] = useState(false)
+  const [drafting, setDrafting] = useState(false)
   const [initialSide, setInitialSide] = useState<'YES' | 'NO'>('YES')
   const [lockOpeningStake, setLockOpeningStake] = useState(true)
   const [publishing, setPublishing] = useState(false)
 
-  const handleDraft = (input?: string) => {
+  const handleDraft = async (input?: string) => {
     const source = input ?? banter
     if (!source.trim()) return
     setBanter(source)
-    setDraft(draftRoomFromBanter(source))
+    setSafetyFlags([])
+    setDuplicateMatch(null)
+    setDrafting(true)
+
+    const canonical = rooms
+      .filter((r) => !r.isPrivate)
+      .map((r) => ({ id: r.id, question: r.question, category: r.category, inviteCode: r.inviteCode }))
+
+    const serverRes = await callClerkDraftApi(source, canonical)
+    if (serverRes?.blocked && serverRes.safetyFlags?.length) {
+      setSafetyFlags(serverRes.safetyFlags)
+      setDraft(null)
+      setDrafting(false)
+      return
+    }
+
+    const baseDraft = draftRoomFromBanter(source)
+    if (serverRes?.duplicateMatch) setDuplicateMatch(serverRes.duplicateMatch)
+    setUsedLLM(Boolean(serverRes?.usedLLM))
+    if (serverRes?.llmDraft && typeof serverRes.llmDraft.question === 'string') {
+      setDraft({ ...baseDraft, ...(serverRes.llmDraft as Partial<AIDraftResult>) })
+    } else {
+      setDraft(baseDraft)
+    }
+    setDrafting(false)
   }
 
   const handlePublish = async () => {
     if (!draft) return
     if (lockOpeningStake && !user.connected) {
-      setWalletModalOpen(true)
+      openAuthModal('signup')
       return
     }
     setPublishing(true)
@@ -89,19 +118,65 @@ export function CreateRoomPage() {
 
           <button
             type="button"
+            disabled={drafting}
             onClick={() => handleDraft()}
-            className="mt-4 btn-wallet px-6 py-3 text-xs font-semibold flex items-center gap-2 cursor-pointer"
+            className="mt-4 btn-wallet px-6 py-3 text-xs font-semibold flex items-center gap-2 cursor-pointer disabled:opacity-60"
           >
             <Sparkles className="w-4 h-4" />
-            Draft Clean Room Terms
+            {drafting ? 'BETTs Agent Drafting...' : 'Draft Clean Room Terms'}
           </button>
         </div>
+
+        {/* Safety Policy Block */}
+        {safetyFlags.length > 0 && (
+          <div className="mt-5 bg-red-50 border border-red-300 p-4 text-xs text-red-900 space-y-1">
+            <div className="font-bold flex items-center gap-1.5">
+              <ShieldAlert className="w-4 h-4" />
+              Blocked by BETTs Safety Screen
+            </div>
+            {safetyFlags.map((f, i) => (
+              <p key={i}>• {f}</p>
+            ))}
+          </div>
+        )}
+
+        {/* Canonical Duplicate Check Banner */}
+        {duplicateMatch && (
+          <div className="mt-5 bg-blue-50 border border-blue-200 p-4 text-xs text-[#1e3a8a] space-y-2.5">
+            <div className="font-bold">
+              Existing Canonical Market Found (Anti-Duplicate Check)
+            </div>
+            <p>
+              <strong>{duplicateMatch.question}</strong> already exists. Avoid splitting liquidity — play it publicly or spin up a linked private friend room:
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <Link
+                to={`/room/${duplicateMatch.id}`}
+                className="px-3.5 py-2 bg-[#2d4363] text-white font-semibold rounded-lg"
+              >
+                Play Publicly →
+              </Link>
+              <button
+                type="button"
+                onClick={async () => {
+                  const priv = await createPrivateFromTemplate(duplicateMatch.id)
+                  if (priv) navigate(`/room/${priv.id}`)
+                }}
+                className="px-3.5 py-2 bg-white border border-[#2d4363] text-[#2d4363] font-semibold rounded-lg cursor-pointer"
+              >
+                Create Private Room from This Template
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Structured Draft Editor */}
         {draft && (
           <div className="mt-8 betts-card p-6 space-y-5 border-[#2d4363]/40">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold text-[#111827]">Review & Lock Room Terms</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-bold text-[#111827]">
+                Review & Lock Room Terms {usedLLM ? '· Live LLM' : ''}
+              </h2>
               <span className="text-[11px] font-semibold px-2.5 py-1 bg-[#f1f5f9] text-[#2d4363]">
                 {draft.isPrivate ? 'Private Room · 0.5% Promo Rake' : 'Public Room · 1.0% Rake'}
               </span>
@@ -149,7 +224,7 @@ export function CreateRoomPage() {
                     onChange={(e) => setDraft({ ...draft, category: e.target.value as RoomCategory })}
                     className="w-full border border-[#cbd5e1] px-3 py-2.5 bg-[#f8fafc]"
                   >
-                    {(['Friend Rooms', 'Sports', 'World Cup', '$LOFI', 'Sui', 'Crypto'] as RoomCategory[]).map(
+                    {(['Friend Rooms', 'Sports', 'Crypto', 'Sui', '$LOFI', 'Mentions', 'Attention', 'Accountability'] as RoomCategory[]).map(
                       (c) => (
                         <option key={c} value={c}>
                           {c}

@@ -1,0 +1,80 @@
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:4000'
+
+export interface DuplicateMatch {
+  id: string
+  question: string
+  category: string
+  inviteCode: string
+  score: number
+}
+
+export interface ClerkApiResponse {
+  ok: boolean
+  blocked?: boolean
+  safetyFlags?: string[]
+  usedLLM?: boolean
+  duplicateMatch?: DuplicateMatch | null
+  llmDraft?: Record<string, unknown> | null
+}
+
+export async function callClerkDraftApi(
+  intent: string,
+  canonicalRooms: Array<{ id: string; question: string; category: string; inviteCode: string }>,
+): Promise<ClerkApiResponse | null> {
+  try {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 6000)
+    const res = await fetch(`${API_BASE}/api/clerk/draft`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ intent, canonicalRooms }),
+      signal: controller.signal,
+    })
+    clearTimeout(timer)
+    return (await res.json()) as ClerkApiResponse
+  } catch {
+    return null
+  }
+}
+
+export async function pinWalrusViaServer(payload: Record<string, unknown>) {
+  try {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 5500)
+    const res = await fetch(`${API_BASE}/api/walrus/pin`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ payload }),
+      signal: controller.signal,
+    })
+    clearTimeout(timer)
+    if (res.ok) return (await res.json()) as { blobId: string; rulesHash: string; aggregatorUrl: string; liveTestnet: boolean }
+  } catch {
+    // fallback handled by walrus.ts
+  }
+  return null
+}
+
+export async function syncRoomToServer(room: unknown) {
+  try {
+    await fetch(`${API_BASE}/api/rooms/sync`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ room }),
+    })
+  } catch {
+    // non-blocking
+  }
+}
+
+export async function sendTipToServer(roomId: string, from: string, to: string, amountUsdc: number, note: string) {
+  try {
+    await fetch(`${API_BASE}/api/rooms/${roomId}/tip`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to, amountUsdc, note }),
+    })
+  } catch {
+    // non-blocking
+  }
+}

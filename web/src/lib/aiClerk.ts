@@ -42,8 +42,23 @@ export function draftRoomFromBanter(rawInput: string): AIDraftResult {
   let resolutionSource = 'Named group resolver + screenshot/link evidence with 24h dispute window'
   let voidRules = 'Room voids with 0% fee and 100% automatic refund if counterparty does not fund before deadline or event is cancelled.'
 
-  if (/arsenal|chelsea|madrid|barca|man city|united|liverpool|match|goal|premier league|champions league|nba|nfl|world cup|france|nigeria|super eagles/i.test(lower)) {
-    category = /world cup|france/i.test(lower) ? 'World Cup' : 'Sports'
+  if (/say|mention|keynote|speech|transcript|word/i.test(lower)) {
+    category = 'Mentions'
+    resolutionTier = 'Objective Oracle / API'
+    resolutionSource = 'Official livestream/keynote transcript (exact case-insensitive phrase match within scheduled window).'
+    voidRules = 'Event cancelled or no official transcript published within 48h voids with 0% fee and 100% refund.'
+  } else if (/attention|mindshare|trending|viral|views|subscribers/i.test(lower)) {
+    category = 'Attention'
+    resolutionTier = 'Objective Oracle / API'
+    resolutionSource = 'BETTs Attention Index v1 (unique authors weighted TWAP over final 2h window; Testnet Demo Snapshot).'
+    voidRules = 'Proven bot-brigade anomaly or API outage voids with 0% fee and 100% automatic refund.'
+  } else if (/ship|gym|study|exam|deliver|launch|commit|streak/i.test(lower)) {
+    category = 'Accountability'
+    resolutionTier = 'Evidence + 24h Dispute Window'
+    resolutionSource = 'Public proof link (GitHub commit, timestamped photo, or demo URL) verified by group resolver + 24h dispute window.'
+    voidRules = 'Mutual agreement void refunds 100% of stakes with 0% fee.'
+  } else if (/arsenal|chelsea|madrid|barca|man city|united|liverpool|match|goal|premier league|champions league|nba|nfl|world cup|france|nigeria|super eagles/i.test(lower)) {
+    category = 'Sports'
     resolutionTier = 'Objective Oracle / API'
     resolutionSource = 'Official FIFA / Premier League / ESPN final full-time box score (90 min + stoppage time; excludes penalties unless stated).'
     voidRules = 'If the fixture is postponed more than 48 hours or abandoned without an official result, all locked stakes refund 100% with 0% fee.'

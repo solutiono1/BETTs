@@ -3,6 +3,7 @@ node_modules/
 dist/
 build/
 contracts/**/build/
+server/data/
 
 # Environment & secrets
 .env

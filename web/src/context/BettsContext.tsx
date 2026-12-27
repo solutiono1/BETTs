@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { SEED_ROOMS } from '../data/seedRooms'
+import { sendTipToServer, syncRoomToServer } from '../lib/api'
 import { publishRulesToWalrus, randomTxDigest } from '../lib/walrus'
 import type {
   AIDraftResult,
@@ -68,7 +69,9 @@ interface BettsContextValue {
   updateResponsibleLimits: (dailyCap: number, selfExcluded: boolean, coolingOffHours?: number) => void
   placeBetInRoom: (roomId: string, side: 'YES' | 'NO', amountUsdc: number) => { ok: boolean; error?: string; txDigest?: string }
   createRoomFromDraft: (draft: AIDraftResult, initialSide?: 'YES' | 'NO', initialStake?: number) => Promise<Room>
+  createPrivateFromTemplate: (canonicalRoomId: string) => Promise<Room | null>
   sendRoomMessage: (roomId: string, text: string) => void
+  sendRoomTip: (roomId: string, toHandle: string, amountUsdc: number, note?: string) => { ok: boolean; error?: string }
   proposeResolution: (roomId: string, outcome: 'YES' | 'NO', evidenceSummary: string) => Promise<void>
   raiseDispute: (roomId: string, reason: string) => void
   finalizeOrArbitrate: (roomId: string, outcome: 'YES' | 'NO' | 'VOID', resolverLabel: string) => TrustReceipt | null
@@ -385,11 +388,13 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
 
     const themeMap: Record<Room['category'], Room['bannerTheme']> = {
       'Friend Rooms': 'friend',
-      'World Cup': 'worldcup',
+      Sports: 'sports',
       '$LOFI': 'lofi',
       Sui: 'sui',
       Crypto: 'crypto',
-      Sports: 'sports',
+      Mentions: 'mentions',
+      Attention: 'attention',
+      Accountability: 'accountability',
     }
 
     const stakeAmt = initialSide && initialStake && initialStake > 0 ? initialStake : 0
@@ -443,6 +448,7 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
     }
 
     setRooms((prev) => [newRoom, ...prev])
+    void syncRoomToServer(newRoom)
 
     if (stakeAmt > 0 && user.connected) {
       setUser((prev) => ({
@@ -456,6 +462,66 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
     }
 
     return newRoom
+  }
+
+  const createPrivateFromTemplate = async (canonicalRoomId: string): Promise<Room | null> => {
+    const src = rooms.find((r) => r.id === canonicalRoomId)
+    if (!src) return null
+    const created = await createRoomFromDraft({
+      question: src.question,
+      category: src.category,
+      isPrivate: true,
+      yesLabel: 'YES',
+      noLabel: 'NO',
+      suggestedStakeUsdc: src.minStakeUsdc,
+      suggestedOddsLabel: 'Private Parimutuel Pool (0.5% Rake)',
+      deadlineIso: src.deadlineIso,
+      timezone: src.timezone,
+      resolutionTier: src.resolutionTier,
+      resolutionSource: src.resolutionSource,
+      voidRules: src.voidRules,
+      ambiguityWarnings: [],
+    })
+    setRooms((prev) =>
+      prev.map((r) => (r.id === created.id ? { ...r, canonicalParentId: src.id } : r)),
+    )
+    return created
+  }
+
+  const sendRoomTip = (roomId: string, toHandle: string, amountUsdc: number, note = 'GG!') => {
+    if (!user.connected) {
+      openAuthModal('signup')
+      return { ok: false, error: 'Sign in first to send a tip.' }
+    }
+    if (amountUsdc <= 0 || amountUsdc > user.testnetUsdcBalance) {
+      return { ok: false, error: 'Invalid tip amount or insufficient balance.' }
+    }
+    setUser((prev) => ({
+      ...prev,
+      testnetUsdcBalance: Math.round((prev.testnetUsdcBalance - amountUsdc) * 100) / 100,
+      xp: (prev.xp ?? 0) + 15,
+    }))
+    setRooms((prev) =>
+      prev.map((r) =>
+        r.id === roomId
+          ? {
+              ...r,
+              messages: [
+                ...r.messages,
+                {
+                  id: `tip-${Date.now()}`,
+                  sender: 'BETTs Gift (0% Fee)',
+                  text: `${user.handle} gifted $${amountUsdc.toFixed(2)} USDC to ${toHandle}: "${note}"`,
+                  timestamp: 'Just now',
+                  isSystem: true,
+                },
+              ],
+            }
+          : r,
+      ),
+    )
+    void sendTipToServer(roomId, user.handle, toHandle, amountUsdc, note)
+    return { ok: true }
   }
 
   const sendRoomMessage = (roomId: string, text: string) => {
@@ -676,7 +742,9 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
         updateResponsibleLimits,
         placeBetInRoom,
         createRoomFromDraft,
+        createPrivateFromTemplate,
         sendRoomMessage,
+        sendRoomTip,
         proposeResolution,
         raiseDispute,
         finalizeOrArbitrate,
