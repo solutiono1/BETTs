@@ -20,15 +20,15 @@ Target Deadline: **31 Dec 2026 (CLAY Hackathon III)** · Repo: `solutiono1/BETTs
 ## Active Sprint — Dec 27 to Dec 31 (CLAY III Launch)
 
 ### 1. On-Chain Sui Testnet Deployment (Priority #1)
-- [ ] Install Sui CLI locally and configure Testnet wallet + request Testnet SUI & Circle Testnet USDC (`faucet.circle.com`)
-- [ ] Run `sui move test` on `contracts/betts/` and verify all unit tests pass
-- [ ] Publish `betts` package to Sui Testnet (`sui client publish`) and record real `PACKAGE_ID` in `README.md` + `web/.env`
-- [ ] Wire live Testnet Sui Explorer links (`suiscan.xyz/testnet/tx/...`) onto every Trust Receipt & escrow lock
+- [x] Install Sui CLI (via GitHub Codespaces) and configure Testnet wallet + request Testnet SUI
+- [x] Run `sui move test` on `contracts/betts/` and verify all unit tests pass (`1/1 passed`, 0 warnings)
+- [x] Publish `betts` package (`escrow`, `identity`, `pocket_dice`, `yeti_pong`) to Sui Testnet — Package ID: `0x276d9b9d4137f6e43b68f17da2f7fe485b2941d077c6b9581cf80c350a665a4d` (Tx: `78WK7S3Njkwp49sympu2snheSBfadkp4G4BtNYLj2Yo7`)
+- [x] Wire live Testnet Sui Explorer links (`suiscan.xyz/testnet/...`) onto Trust Receipts, About page, and `README.md`
 
 ### 2. Real Live Backend + Frontend Polish (Priority #2)
-- [ ] Wire `web/` SSE listener (`EventSource('/api/stream')`) so room chat, stakes, and P2P tips update live across two open browser tabs in real time
-- [ ] Add live `OPENROUTER_API_KEY` or `OPENAI_API_KEY` to `server/.env` and verify real LLM room drafting + duplicate warning end-to-end
-- [ ] Add **Yeti Pong** (`bro.fun`-inspired 1v1 PvP Beer Pong with `sui::random` Death Cups) as playable 2nd BETTs Original on `/arena` *(stretch if time allows after #1 & #3)*
+- [x] Wire `web/` SSE listener (`EventSource('/api/stream')`) so room chat, stakes, and P2P tips update live across two open browser tabs in real time
+- [ ] Add live `OPENROUTER_API_KEY` or `OPENAI_API_KEY` to `server/.env` (or Railway env vars) and verify real LLM room drafting + duplicate warning end-to-end
+- [x] Add **Yeti Pong** (`bro.fun`-inspired 1v1 PvP Beer Pong with `sui::random` Death Cups + Shield Cup + 10s turn clock) as playable 2nd BETTs Original on `/arena`
 
 ### 3. Production Hosting (Priority #3)
 - [ ] Deploy `server/` to **Railway** (public HTTPS API + SSE)

@@ -36,6 +36,10 @@
 - **Sole Author:** Always commit as `solutiono1` only — never add `Co-Authored-By` trailers.
 
 ## Verified Sui Constants
+- **BETTs Testnet Package ID:** `0x276d9b9d4137f6e43b68f17da2f7fe485b2941d077c6b9581cf80c350a665a4d` (`escrow`, `identity`, `pocket_dice`, `yeti_pong`)
+- **BETTs Publish Tx Digest:** `78WK7S3Njkwp49sympu2snheSBfadkp4G4BtNYLj2Yo7`
+- **BETTs PlatformConfig (Shared):** `0x597accb62bf1d3a29d1a60f215eb2adc6dd53fcd864dff250fa26a257e64a381`
+- **BETTs IdentityRegistry (Shared):** `0x254854874f2240918396f3f04b716d07603c0fa4e7809e0e649335f821740500`
 - **Testnet Native USDC:** `0xa1ec7fc00a6f40db9693ad1415d0c193ad3906494428cf252621037bd7117e29::usdc::USDC` (faucet: `https://faucet.circle.com`)
 - **Mainnet Native USDC:** `0xdba34672e30cb065b1f93e3ab55318768fd6fef66c15942c9f7cb846e2f900e7::usdc::USDC`
 - **Walrus Testnet Publisher:** `https://publisher.walrus-testnet.walrus.space/v1/blobs?epochs=1`

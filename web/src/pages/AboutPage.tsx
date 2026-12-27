@@ -1,5 +1,15 @@
+import { ExternalLink } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Navbar } from '../components/Navbar'
+import {
+  BETTS_PACKAGE_ID,
+  BETTS_PUBLISH_TX_DIGEST,
+  IDENTITY_REGISTRY_ID,
+  PLATFORM_CONFIG_ID,
+  shortAddress,
+  suiscanObjectUrl,
+  suiscanTxUrl,
+} from '../config/sui'
 
 export function AboutPage() {
   return (
@@ -39,12 +49,62 @@ export function AboutPage() {
           </ul>
         </div>
 
-        <div className="border border-[#e8edf3] bg-[#f8fafc] p-5 text-xs text-[#475569] space-y-2">
+        <div className="border border-[#e8edf3] bg-[#f8fafc] p-5 text-xs text-[#475569] space-y-2.5">
           <div className="font-bold text-[#111827] uppercase tracking-wider text-[11px]">
-            Compliance & Testnet Disclosure
+            Live Sui Testnet Deployment
           </div>
-          <p>
-            This CLAY Hackathon III build runs exclusively on <strong>Sui Testnet</strong> with no-value testnet USDC. Production real-money launch follows a staged licensing, KYC/AML, allowlist geofencing, and responsible-gaming roadmap (18+).
+          <div className="space-y-1.5 font-mono text-[11px]">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-sans font-semibold text-[#334155]">Package ID:</span>
+              <a
+                href={suiscanObjectUrl(BETTS_PACKAGE_ID)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[#2d4363] hover:underline"
+              >
+                {shortAddress(BETTS_PACKAGE_ID, 12, 8)}
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-sans font-semibold text-[#334155]">PlatformConfig (Shared):</span>
+              <a
+                href={suiscanObjectUrl(PLATFORM_CONFIG_ID)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[#2d4363] hover:underline"
+              >
+                {shortAddress(PLATFORM_CONFIG_ID, 12, 8)}
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-sans font-semibold text-[#334155]">IdentityRegistry (Shared):</span>
+              <a
+                href={suiscanObjectUrl(IDENTITY_REGISTRY_ID)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[#2d4363] hover:underline"
+              >
+                {shortAddress(IDENTITY_REGISTRY_ID, 12, 8)}
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-sans font-semibold text-[#334155]">Publish Tx:</span>
+              <a
+                href={suiscanTxUrl(BETTS_PUBLISH_TX_DIGEST)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-[#2d4363] hover:underline"
+              >
+                {shortAddress(BETTS_PUBLISH_TX_DIGEST, 12, 8)}
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            </div>
+          </div>
+          <p className="pt-2 border-t border-[#e2e8f0]">
+            Modules live on Sui Testnet: <code>escrow</code>, <code>identity</code>, <code>pocket_dice</code>, <code>yeti_pong</code>. This CLAY Hackathon III build runs exclusively on <strong>Sui Testnet</strong> with no-value testnet USDC (18+).
           </p>
         </div>
 
