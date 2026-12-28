@@ -28,6 +28,7 @@ export function Navbar() {
   const unclaimedDailyXp = user.lastDailyClaimDate !== today
 
   const navItems = [
+    { to: '/deposit', label: 'CCTP Bridge' },
     { to: '/how-it-works', label: 'How it works' },
     { to: '/admin', label: disputedCount > 0 ? `Disputes (${disputedCount})` : 'Admin' },
   ]
@@ -35,9 +36,9 @@ export function Navbar() {
   return (
     <>
       <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-[#edf1f6]">
-        <div className="max-w-6xl mx-auto px-4 sm:px-8 h-18 flex items-center justify-between gap-3">
-          {/* Left: Logo + Mode Switcher (Predictions | PvP Games) */}
-          <div className="flex items-center gap-3 sm:gap-5">
+        <div className="max-w-[1440px] mx-auto px-5 sm:px-10 lg:px-14 h-18 flex items-center justify-between gap-6">
+          {/* Left: Logo + Mode Switcher + Breathable Nav Links (matches Reference Image 2 spacing) */}
+          <div className="flex items-center gap-5 sm:gap-7 lg:gap-9">
             <Link
               to="/"
               className="inline-flex items-center gap-2 text-[#111827] hover:opacity-85 transition shrink-0"
@@ -82,7 +83,7 @@ export function Navbar() {
               </button>
             </div>
 
-            <nav className="hidden lg:flex items-center gap-5 text-[13px] font-medium ml-1">
+            <nav className="hidden lg:flex items-center gap-7 text-[13.5px] font-medium">
               {navItems.map((item) => {
                 const active = pathname === item.to
                 return (

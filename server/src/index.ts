@@ -17,6 +17,20 @@ import {
   getSuiRelayerStatus,
   placeBetOnChain,
 } from './suiRelayer.js'
+import {
+  decryptSealedRoomPicks,
+  encryptSealedPick,
+  lockSealedRoom,
+} from './sealService.js'
+import {
+  generateNautilusAttestation,
+  getEnclaveInfo,
+} from './nautilusEnclave.js'
+import {
+  CCTP_ROUTES,
+  createCctpDepositIntent,
+  lookupCircleIrisAttestation,
+} from './cctpService.js'
 
 const PORT = Number(process.env.PORT) || 4000
 const DATA_DIR = path.resolve(process.cwd(), 'data')
@@ -295,6 +309,96 @@ app.post('/api/games/:code/chat', (req, res) => {
   saveDb()
   broadcastEvent('game_chat', msg)
   res.json({ ok: true, message: msg })
+})
+
+// === Phase C1: Sui Seal Threshold-Encrypted Picks ===
+app.post('/api/seal/encrypt', (req, res) => {
+  const { roomCode, playerHandle, secretPick } = req.body ?? {}
+  if (!roomCode || !playerHandle || secretPick === undefined) {
+    res.status(400).json({ ok: false, error: 'Missing roomCode, playerHandle, or secretPick.' })
+    return
+  }
+  const envelope = encryptSealedPick({
+    roomCode: String(roomCode),
+    playerHandle: String(playerHandle),
+    secretPick: String(secretPick),
+  })
+  res.json({ ok: true, envelope })
+})
+
+app.post('/api/seal/lock', (req, res) => {
+  const roomCode = String(req.body?.roomCode ?? '')
+  if (!roomCode) {
+    res.status(400).json({ ok: false, error: 'Missing roomCode.' })
+    return
+  }
+  const locked = lockSealedRoom(roomCode)
+  res.json({ ok: true, ...locked })
+})
+
+app.get('/api/seal/decrypt/:code', (req, res) => {
+  const result = decryptSealedRoomPicks(req.params.code)
+  if (!result.approved) {
+    res.status(403).json({ ok: false, ...result })
+    return
+  }
+  res.json({ ok: true, ...result })
+})
+
+// === Phase C2: Sui Nautilus TEE Verifiable Off-Chain Referee Oracle ===
+app.get('/api/nautilus/enclave', (_req, res) => {
+  res.json({ ok: true, ...getEnclaveInfo() })
+})
+
+app.post('/api/nautilus/attest', async (req, res) => {
+  const { eventId, question, category, sourceUrl, proposedOutcome } = req.body ?? {}
+  if (!eventId || !question) {
+    res.status(400).json({ ok: false, error: 'Missing eventId or question.' })
+    return
+  }
+  const attestation = await generateNautilusAttestation({
+    eventId: String(eventId),
+    question: String(question),
+    category: String(category || 'Custom'),
+    sourceUrl: sourceUrl ? String(sourceUrl) : undefined,
+    proposedOutcome:
+      proposedOutcome === 'YES' || proposedOutcome === 'NO' || proposedOutcome === 'VOID'
+        ? proposedOutcome
+        : undefined,
+  })
+  res.json({ ok: true, attestation })
+})
+
+// === Phase C3: Circle CCTP Native Cross-Chain USDC to Sui ===
+app.get('/api/cctp/routes', (_req, res) => {
+  res.json({ ok: true, routes: CCTP_ROUTES })
+})
+
+app.post('/api/cctp/intent', (req, res) => {
+  const { sourceChainId, amountUsdc, userHandle, suiRecipientAddress } = req.body ?? {}
+  const amt = Number(amountUsdc)
+  if (!sourceChainId || !Number.isFinite(amt) || amt <= 0) {
+    res.status(400).json({ ok: false, error: 'Invalid sourceChainId or amountUsdc.' })
+    return
+  }
+  const intent = createCctpDepositIntent({
+    sourceChainId: String(sourceChainId),
+    amountUsdc: amt,
+    userHandle: String(userHandle || 'guest.betts.sui'),
+    suiRecipientAddress: String(suiRecipientAddress || '0x0'),
+  })
+  res.json({ ok: true, intent })
+})
+
+app.get('/api/cctp/attestation/:domain/:txHash', async (req, res) => {
+  const domain = Number(req.params.domain)
+  const txHash = String(req.params.txHash || '')
+  if (!Number.isFinite(domain) || !txHash) {
+    res.status(400).json({ ok: false, error: 'Invalid domain or txHash.' })
+    return
+  }
+  const result = await lookupCircleIrisAttestation(domain, txHash)
+  res.json({ ok: true, ...result })
 })
 
 app.listen(PORT, () => {
