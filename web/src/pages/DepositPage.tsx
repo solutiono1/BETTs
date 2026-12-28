@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { AlertTriangle, ArrowRight, CheckCircle2, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, ArrowRight, CheckCircle2, ExternalLink, Search, ShieldAlert } from 'lucide-react'
 import { Navbar } from '../components/Navbar'
+import { TESTNET_USDC_TYPE } from '../config/sui'
 import { useBetts } from '../context/BettsContext'
+import { API_BASE } from '../lib/api'
 import type { DepositQuote } from '../types/betts'
 
 const RAILS: Array<{
@@ -77,6 +79,64 @@ export function DepositPage() {
   const [selectedChain, setSelectedChain] = useState<DepositQuote['sourceChain']>('Solana')
   const [amountStr, setAmountStr] = useState('25')
   const [confirmed, setConfirmed] = useState(false)
+  const [cctpIntentAddr, setCctpIntentAddr] = useState<string | null>(null)
+  const [irisDomain, setIrisDomain] = useState('6')
+  const [irisTxHash, setIrisTxHash] = useState('')
+  const [irisResult, setIrisResult] = useState<string | null>(null)
+  const [irisChecking, setIrisChecking] = useState(false)
+
+  const handleGenerateCctpIntent = async () => {
+    const mapChain: Record<string, string> = {
+      Solana: 'solana-devnet',
+      Base: 'base-sepolia',
+      Tron: 'eth-sepolia',
+      'Robinhood Chain': 'arbitrum-sepolia',
+      'Nigeria Bank (NGN Partner)': 'base-sepolia',
+    }
+    try {
+      const res = await fetch(`${API_BASE}/api/cctp/intent`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sourceChainId: mapChain[selectedChain] || 'base-sepolia',
+          amountUsdc: amount || 25,
+          userHandle: user.handle,
+          suiRecipientAddress: user.address,
+        }),
+      })
+      if (res.ok) {
+        const data = (await res.json()) as { intent?: { intentDepositAddress?: string } }
+        if (data.intent?.intentDepositAddress) {
+          setCctpIntentAddr(data.intent.intentDepositAddress)
+        }
+      }
+    } catch {
+      // ignore offline
+    }
+  }
+
+  const handleIrisLookup = async () => {
+    if (!irisTxHash.trim()) return
+    setIrisChecking(true)
+    setIrisResult(null)
+    try {
+      const res = await fetch(`${API_BASE}/api/cctp/attestation/${irisDomain}/${encodeURIComponent(irisTxHash.trim())}`)
+      const data = (await res.json()) as { liveApiChecked?: boolean; httpStatus?: number; messages?: unknown[]; error?: string }
+      if (data.liveApiChecked) {
+        setIrisResult(
+          data.messages && data.messages.length > 0
+            ? `Circle Iris Attestation Ready (${data.messages.length} message found)`
+            : `Circle Iris Sandbox API responded (HTTP ${data.httpStatus}): No burn message yet for that tx hash.`
+        )
+      } else {
+        setIrisResult(data.error || 'Could not reach Circle Iris Sandbox API.')
+      }
+    } catch {
+      setIrisResult('Offline — start BETTs server to query Circle Iris Sandbox.')
+    } finally {
+      setIrisChecking(false)
+    }
+  }
 
   const rail = RAILS.find((r) => r.chain === selectedChain) ?? RAILS[0]
   const amount = Math.max(0, parseFloat(amountStr) || 0)
@@ -191,7 +251,13 @@ export function DepositPage() {
             </div>
             <div className="flex items-center justify-between text-[#64748b] pt-2 border-t border-[#e8edf3]">
               <span>Mapped Per-Chain Intent Address</span>
-              <span className="font-mono text-[#111827]">{rail.addrPrefix}...8f2a</span>
+              <span className="font-mono text-[#111827] truncate max-w-[240px]">
+                {cctpIntentAddr || `${rail.addrPrefix}...8f2a`}
+              </span>
+            </div>
+            <div className="flex items-center justify-between text-[11px] text-[#64748b]">
+              <span>Destination Sui Native USDC (Domain 8)</span>
+              <span className="font-mono text-[#2d4363] truncate max-w-[220px]">{TESTNET_USDC_TYPE}</span>
             </div>
             <p className="text-[11px] text-[#64748b] pt-1">{rail.note}</p>
           </div>
@@ -206,19 +272,79 @@ export function DepositPage() {
           {confirmed && (
             <div className="flex items-center gap-2 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 p-3">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              Testnet simulation confirmed! Credited +$100.00 Testnet USDC to {user.handle}.
+              CCTP intent generated &amp; Testnet USDC credited (+$100.00) to {user.handle}.
             </div>
           )}
 
           <button
             type="button"
             disabled={belowMin}
-            onClick={handleSimulateConfirm}
+            onClick={() => {
+              void handleGenerateCctpIntent()
+              handleSimulateConfirm()
+            }}
             className="w-full btn-wallet py-3.5 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
-            Confirm Quote & Simulate Testnet Credit
+            Generate Circle CCTP Intent &amp; Credit Testnet USDC
             <ArrowRight className="w-4 h-4" />
           </button>
+        </div>
+
+        {/* Live Circle Iris Sandbox Attestation Lookup */}
+        <div className="betts-card p-6 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#2d4363]">
+                Circle CCTP Live Iris Sandbox Verifier
+              </div>
+              <p className="text-xs text-[#64748b] mt-0.5">
+                Query Circle’s live Testnet Iris API for any Base/Eth/Solana burn transaction hash before minting on Sui (Domain 8).
+              </p>
+            </div>
+            <a
+              href="https://faucet.circle.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs font-semibold text-[#2d4363] hover:underline"
+            >
+              Circle Testnet USDC Faucet
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-2">
+            <select
+              value={irisDomain}
+              onChange={(e) => setIrisDomain(e.target.value)}
+              className="bg-[#f8fafc] border border-[#cbd5e1] px-3 py-2.5 text-xs font-semibold text-[#111827] rounded-lg"
+            >
+              <option value="6">Base Sepolia (Domain 6)</option>
+              <option value="0">Ethereum Sepolia (Domain 0)</option>
+              <option value="3">Arbitrum Sepolia (Domain 3)</option>
+              <option value="5">Solana Devnet (Domain 5)</option>
+            </select>
+            <input
+              value={irisTxHash}
+              onChange={(e) => setIrisTxHash(e.target.value)}
+              placeholder="Paste source burn tx hash (0x...)"
+              className="flex-1 bg-[#f8fafc] border border-[#cbd5e1] px-3 py-2.5 text-xs font-mono text-[#111827] rounded-lg outline-none focus:border-[#2d4363]"
+            />
+            <button
+              type="button"
+              disabled={irisChecking}
+              onClick={() => void handleIrisLookup()}
+              className="btn-wallet px-4 py-2.5 text-xs font-semibold rounded-lg inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+            >
+              <Search className="w-3.5 h-3.5" />
+              {irisChecking ? 'Checking...' : 'Check Iris API'}
+            </button>
+          </div>
+
+          {irisResult && (
+            <div className="text-xs font-mono bg-[#f8fafc] border border-[#e2e8f0] rounded-lg p-3 text-[#334155]">
+              {irisResult}
+            </div>
+          )}
         </div>
       </main>
     </div>

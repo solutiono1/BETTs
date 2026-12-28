@@ -35,15 +35,15 @@ Target Hackathon: **CLAY Hackathon III (31 Dec 2026)** · Repo: `solutiono1/BETT
 
 ## Phase C — Full 2026 Sui Native Stack (NON-NEGOTIABLE)
 ### C1 — Sui Seal (Threshold-Encrypted Hidden Picks & Private Evidence)
-- [ ] Add `seal_approve` policy module to `contracts/betts/` (Move policy that authorizes decryption ONLY when room/game `status == LOCKED`)
-- [ ] Integrate `@mysten/seal` in `web/` + `server/` to encrypt hidden picks (`Pocket Dice`, `Dual Crash`, `Yeti Pong`) and private room evidence before submission, and auto-decrypt on lock (zero reveal-griefing)
+- [x] Added `contracts/betts/sources/seal_policy.move` (`entry fun seal_approve` enforcing `room.locked == true` + policy prefix)
+- [x] Built `server/src/sealService.ts` + `/api/seal/encrypt`, `/api/seal/lock`, `/api/seal/decrypt/:code` (refuses decryption until locked, auto-decrypts on lock)
 ### C2 — Sui Nautilus TEE (Tamper-Proof Off-Chain Referee Oracle)
-- [ ] Add `nautilus_oracle.move` to `contracts/betts/` verifying Ed25519 enclave-signed outcome payloads (`event_id`, `outcome`, `source_url`, `timestamp_ms`) against registered Enclave PubKey / PCR attestation
-- [ ] Build `server/src/nautilusEnclave.ts` (Nautilus-compatible verifiable oracle worker fetching live Sports / Crypto / Mentions / Attention snapshots, signing with enclave Ed25519 key, and submitting attested resolution proofs to Sui Move)
-- [ ] Display **Nautilus TEE Attestation Proof & Signature Verification** directly on settled Trust Receipts
+- [x] Added `contracts/betts/sources/nautilus_oracle.move` verifying Ed25519 enclave signatures via `sui::ed25519::ed25519_verify` against registered Enclave PubKey & PCR0 measurement hash
+- [x] Built `server/src/nautilusEnclave.ts` + `/api/nautilus/enclave` + `/api/nautilus/attest` (live CoinGecko / Sports / Mentions / Attention fetch + real Ed25519 signature verification)
+- [x] Wired 1-click **Sui Nautilus TEE Referee Oracle** proof card directly into `RoomDetailPage.tsx`
 ### C3 — Circle CCTP (Native Cross-Chain USDC to Sui)
-- [ ] Integrate real **Circle Iris Testnet Attestation API** + Sui CCTP message transmitter routing (`Base Sepolia` / `Eth Sepolia` / `Solana Devnet` → Sui Testnet native USDC `0xa1ec7fc0...::usdc::USDC`)
-- [ ] Wire live CCTP route status, burn-tx lookup, attestation polling, and 1:1 mint preview into `/deposit` & `WalletModal` (zero fake "send to .sui name" promises — real per-chain CCTP deposit intents)
+- [x] Built `server/src/cctpService.ts` + `/api/cctp/routes`, `/api/cctp/intent`, `/api/cctp/attestation/:domain/:txHash` (Base/Eth/Arbitrum Sepolia & Solana Devnet → Sui Testnet Domain 8, native USDC `0xa1ec7fc0...::usdc::USDC` + live Circle Iris Sandbox API)
+- [x] Upgraded `DepositPage.tsx` with live Circle CCTP deposit intent generator, live Circle Iris Sandbox attestation lookup, and Circle Testnet USDC faucet link
 
 ## Phase D — Live AI Clerk (Real LLM) + Enoki Testnet Google zkLogin
 - [ ] Connect live `OPENROUTER_API_KEY` (or `OPENAI_API_KEY`) to `server/` so the **AI Room Clerk** uses a real LLM for drafting, ambiguity flags, and canonical duplicate checks

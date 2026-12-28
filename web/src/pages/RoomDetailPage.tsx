@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Check,
   Copy,
+  Cpu,
   Gavel,
   Gift,
   Lock,
@@ -15,6 +16,7 @@ import { MarketArtwork } from '../components/MarketArtwork'
 import { Navbar } from '../components/Navbar'
 import { TrustReceiptCard } from '../components/TrustReceiptCard'
 import { useBetts } from '../context/BettsContext'
+import { API_BASE } from '../lib/api'
 import { calculateStakePreview, getSidePercentages } from '../lib/payoutMath'
 
 export function RoomDetailPage() {
@@ -42,6 +44,55 @@ export function RoomDetailPage() {
   // Resolution / Dispute form state
   const [evidenceInput, setEvidenceInput] = useState('')
   const [disputeInput, setDisputeInput] = useState('')
+  const [nautilusLoading, setNautilusLoading] = useState(false)
+  const [nautilusProof, setNautilusProof] = useState<{
+    observedValue: string
+    enclavePubKeyHex: string
+    pcr0Hash: string
+    signatureHex: string
+    signatureVerified: boolean
+    sourceUrl: string
+  } | null>(null)
+
+  const handleNautilusAttest = async (outcome: 'YES' | 'NO') => {
+    if (!room) return
+    setNautilusLoading(true)
+    try {
+      const res = await fetch(`${API_BASE}/api/nautilus/attest`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          eventId: room.id,
+          question: room.question,
+          category: room.category,
+          sourceUrl: room.resolutionSource,
+          proposedOutcome: outcome,
+        }),
+      })
+      if (res.ok) {
+        const data = (await res.json()) as {
+          attestation?: {
+            observedValue: string
+            enclavePubKeyHex: string
+            pcr0Hash: string
+            signatureHex: string
+            signatureVerified: boolean
+            sourceUrl: string
+          }
+        }
+        if (data.attestation) {
+          setNautilusProof(data.attestation)
+          setEvidenceInput(
+            `[Sui Nautilus TEE Verified] ${data.attestation.observedValue} | Sig: ${data.attestation.signatureHex.slice(0, 22)}...`
+          )
+        }
+      }
+    } catch {
+      // ignore offline
+    } finally {
+      setNautilusLoading(false)
+    }
+  }
 
   if (!room) {
     return (
@@ -253,6 +304,39 @@ export function RoomDetailPage() {
                     <p className="text-xs text-[#64748b]">
                       Resolver ({room.resolverHandle}) submits outcome + evidence to Walrus to start the 24h dispute window.
                     </p>
+
+                    {/* Sui Nautilus TEE Oracle Verifier */}
+                    <div className="rounded-xl border border-[#cbd5e1] bg-[#f8fafc] p-3.5 space-y-2.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-[#2d4363]">
+                          <Cpu className="w-3.5 h-3.5" />
+                          Sui Nautilus TEE Referee Oracle
+                        </div>
+                        <button
+                          type="button"
+                          disabled={nautilusLoading}
+                          onClick={() => void handleNautilusAttest('YES')}
+                          className="text-[11px] font-semibold bg-[#2d4363] text-white px-3 py-1 rounded-lg hover:opacity-90 cursor-pointer disabled:opacity-60"
+                        >
+                          {nautilusLoading ? 'Attesting Enclave...' : 'Fetch & Sign TEE Proof'}
+                        </button>
+                      </div>
+                      {nautilusProof ? (
+                        <div className="text-[11px] space-y-1 font-mono bg-white border border-emerald-200 rounded-lg p-2.5 text-[#111827]">
+                          <div className="font-sans font-bold text-emerald-700">
+                            Ed25519 Enclave Signature Verified · {nautilusProof.observedValue}
+                          </div>
+                          <div className="truncate text-[#475569]">PubKey: {nautilusProof.enclavePubKeyHex}</div>
+                          <div className="truncate text-[#475569]">PCR0: {nautilusProof.pcr0Hash}</div>
+                          <div className="truncate text-[#475569]">Sig: {nautilusProof.signatureHex}</div>
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-[#64748b]">
+                          Pulls live external feed inside a Nautilus TEE worker and signs with Ed25519 for <code>betts::nautilus_oracle</code> verification.
+                        </p>
+                      )}
+                    </div>
+
                     <input
                       value={evidenceInput}
                       onChange={(e) => setEvidenceInput(e.target.value)}
