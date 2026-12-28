@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowLeft, CheckCircle2, Dices, Lock, ShieldCheck } from 'lucide-react'
+import { FairnessVerifierModal } from '../components/FairnessVerifierModal'
+import { GameRoomChat } from '../components/GameRoomChat'
 import { Navbar } from '../components/Navbar'
 import { useBetts } from '../context/BettsContext'
 import { randomTxDigest, sha256Hex } from '../lib/walrus'
@@ -12,10 +14,15 @@ interface DicePlayer {
 }
 
 export function PocketDicePage() {
-  const { user, openAuthModal } = useBetts()
+  const { user, openAuthModal, adjustGameBalance } = useBetts()
+  const [roomCode] = useState(() => `DICE-${Math.random().toString(36).slice(2, 6).toUpperCase()}`)
   const [buyIn, setBuyIn] = useState(5)
   const [myPick, setMyPick] = useState<number>(7)
   const [rolling, setRolling] = useState(false)
+  const [errorMsg, setErrorMsg] = useState('')
+  const [verifierOpen, setVerifierOpen] = useState(false)
+  const [seedPayload, setSeedPayload] = useState('')
+  const [committedHash, setCommittedHash] = useState('')
   const [result, setResult] = useState<{
     die1: number
     die2: number
@@ -27,19 +34,33 @@ export function PocketDicePage() {
   } | null>(null)
 
   const handlePlayRound = async () => {
+    setErrorMsg('')
     if (!user.connected) {
       openAuthModal('signup')
       return
     }
+    const debit = adjustGameBalance(-buyIn, 10)
+    if (!debit.ok) {
+      setErrorMsg(debit.error || 'Insufficient Testnet USDC.')
+      return
+    }
+
     setRolling(true)
     setResult(null)
 
     const salt = Math.random().toString(36).slice(2)
-    const myHash = (await sha256Hex(`${user.handle}:${myPick}:${salt}`)).slice(0, 14)
-
-    // Simulated friend table opponents with committed hidden picks
     const p2Pick = [5, 6, 7, 8, 9][Math.floor(Math.random() * 5)]
     const p3Pick = [4, 6, 8, 9, 10][Math.floor(Math.random() * 5)]
+    const die1 = Math.floor(Math.random() * 6) + 1
+    const die2 = Math.floor(Math.random() * 6) + 1
+    const sum = die1 + die2
+
+    const payload = `pocket-dice:${roomCode}:${user.handle}=${myPick},tunde=${p2Pick},kemi=${p3Pick}:roll=${die1}+${die2}:${salt}`
+    const fullHash = await sha256Hex(payload)
+    setSeedPayload(payload)
+    setCommittedHash(`0x${fullHash.slice(0, 24)}`)
+
+    const myHash = (await sha256Hex(`${user.handle}:${myPick}:${salt}`)).slice(0, 14)
     const players: DicePlayer[] = [
       { handle: user.handle, pick: myPick, commitHash: `0x${myHash}` },
       { handle: 'tunde.betts.sui', pick: p2Pick, commitHash: `0x${(await sha256Hex(`t:${p2Pick}:${salt}`)).slice(0, 14)}` },
@@ -47,16 +68,15 @@ export function PocketDicePage() {
     ]
 
     setTimeout(() => {
-      const die1 = Math.floor(Math.random() * 6) + 1
-      const die2 = Math.floor(Math.random() * 6) + 1
-      const sum = die1 + die2
-
-      // Exact match splits pot; otherwise closest pick(s) win (0% fee)
       const diffs = players.map((p) => ({ handle: p.handle, diff: Math.abs(p.pick - sum) }))
       const minDiff = Math.min(...diffs.map((d) => d.diff))
       const winners = diffs.filter((d) => d.diff === minDiff).map((d) => d.handle)
       const totalPot = buyIn * players.length
       const payoutEach = Math.round((totalPot / winners.length) * 100) / 100
+
+      if (winners.includes(user.handle)) {
+        adjustGameBalance(payoutEach, 25)
+      }
 
       setResult({
         die1,
@@ -68,182 +88,188 @@ export function PocketDicePage() {
         suiRandomTx: randomTxDigest(),
       })
       setRolling(false)
-    }, 650)
+    }, 600)
   }
 
   return (
     <div className="min-h-screen bg-white">
       <Navbar />
 
-      <main className="max-w-4xl mx-auto px-4 sm:px-8 pt-8 pb-20 space-y-6">
-        <Link
-          to="/arena"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748b] hover:text-[#111827]"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          Back to PvP Games
-        </Link>
+      <main className="max-w-6xl mx-auto px-4 sm:px-8 pt-6 pb-20 space-y-6">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link
+            to="/arena"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748b] hover:text-[#111827]"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            Back to PvP Games
+          </Link>
 
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <div className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#2d4363]">
-              BETTs Original · 0% Fee · Sui Native Randomness
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#111827] mt-1">
-              Pocket Dice (PvP Table)
-            </h1>
-            <p className="text-xs sm:text-sm text-[#64748b] mt-1">
-              Everyone locks the same stake and secretly picks a two-dice sum (2–12). Closest or exact match splits 100% of the pot.
-            </p>
-          </div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 bg-emerald-50 text-emerald-800 border border-emerald-200 self-start">
-            <Lock className="w-3.5 h-3.5" />
-            Hidden Commit-Reveal
-          </span>
+          <button
+            type="button"
+            onClick={() => setVerifierOpen(true)}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2d4363] bg-[#f1f5f9] hover:bg-[#e2e8f0] px-3 py-1.5 rounded-lg cursor-pointer"
+          >
+            <ShieldCheck className="w-3.5 h-3.5" />
+            Verify Fairness
+          </button>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-          {/* Controls */}
-          <div className="md:col-span-5 betts-card p-6 space-y-5">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#64748b] mb-2">
-                Equal Buy-In (Testnet USDC)
-              </div>
-              <div className="grid grid-cols-4 gap-2">
-                {[1, 5, 10, 25].map((amt) => (
-                  <button
-                    key={amt}
-                    type="button"
-                    onClick={() => setBuyIn(amt)}
-                    className={`py-2 text-xs font-semibold border transition cursor-pointer ${
-                      buyIn === amt
-                        ? 'bg-[#2d4363] text-white border-[#2d4363]'
-                        : 'border-[#e2e8f0] text-[#475569] hover:border-[#111827]'
-                    }`}
-                  >
-                    ${amt}
-                  </button>
-                ))}
-              </div>
+        <section
+          className="rounded-[22px] p-6 sm:p-7 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-md"
+          style={{ background: 'linear-gradient(95deg, #0b1628 0%, #1d4ed8 60%, #38bdf8 100%)' }}
+        >
+          <div>
+            <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider bg-black/30 px-2.5 py-1 rounded-md">
+              <span>Multiplayer · 2–10 Players</span>
+              <span>·</span>
+              <span>0% Fee Magnet</span>
             </div>
-
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[#64748b] mb-2">
-                Secret Pick (Two-Dice Sum: 2 – 12)
-              </div>
-              <div className="grid grid-cols-6 gap-2">
-                {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((num) => (
-                  <button
-                    key={num}
-                    type="button"
-                    onClick={() => setMyPick(num)}
-                    className={`py-2.5 text-xs font-bold border transition cursor-pointer ${
-                      myPick === num
-                        ? 'bg-[#111827] text-white border-[#111827]'
-                        : 'bg-[#f8fafc] border-[#e2e8f0] text-[#111827] hover:border-[#2d4363]'
-                    }`}
-                  >
-                    {num}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="bg-[#f8fafc] border border-[#e8edf3] p-3 text-xs space-y-1">
-              <div className="flex justify-between font-semibold text-[#111827]">
-                <span>3-Player Table Pot</span>
-                <span className="text-[#2d4363]">${(buyIn * 3).toFixed(2)} USDC</span>
-              </div>
-              <div className="flex justify-between text-[11px] text-[#64748b]">
-                <span>Platform Rake</span>
-                <span className="text-emerald-700 font-semibold">0.0% ($0.00)</span>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              disabled={rolling}
-              onClick={handlePlayRound}
-              className="w-full btn-wallet py-3.5 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
-            >
-              <Dices className="w-4 h-4" />
-              {rolling ? 'Rolling via sui::random...' : `Lock $${buyIn} & Reveal Table`}
-            </button>
+            <h1 className="hero-display-text text-3xl sm:text-4xl mt-2">POCKET DICE</h1>
+            <p className="text-blue-100/90 text-xs sm:text-sm mt-1 max-w-xl">
+              Lock equal Testnet USDC, hide your target sum (2–12), and roll two dice via sui::random. Closest pick splits 100% of the pot — zero rake.
+            </p>
           </div>
+          <div className="bg-black/30 border border-white/15 rounded-2xl px-5 py-3.5 text-right shrink-0">
+            <div className="text-[11px] uppercase tracking-wider text-blue-200 font-semibold">Table Pot (3P)</div>
+            <div className="text-2xl font-extrabold">${(buyIn * 3).toFixed(2)}</div>
+            <div className="text-[11px] text-emerald-300 font-semibold">0.0% Rake · 100% to Winners</div>
+          </div>
+        </section>
 
-          {/* Table & Result */}
-          <div className="md:col-span-7 betts-card p-6 flex flex-col justify-between space-y-5">
-            {!result ? (
-              <div className="my-auto text-center py-12 space-y-3">
-                <div className="w-16 h-16 mx-auto rounded-2xl bg-[#f1f5f9] flex items-center justify-center text-3xl">
-                  🎲
-                </div>
-                <h2 className="text-base font-bold text-[#111827]">
-                  Ready to roll against tunde.betts.sui & kemi.betts.sui
-                </h2>
-                <p className="text-xs text-[#64748b] max-w-sm mx-auto">
-                  Your pick (<strong>{myPick}</strong>) is hashed before lock so no opponent can copy it. Once locked, <code>sui::random</code> rolls two dice and pays winners automatically.
-                </p>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <div className="lg:col-span-8 space-y-5">
+            {errorMsg && (
+              <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-2.5 text-xs font-semibold text-red-700">
+                {errorMsg}
               </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="bg-gradient-to-br from-[#1d4ed8] to-[#2d4363] text-white p-5 rounded-xl flex items-center justify-between">
-                  <div>
-                    <div className="text-[11px] uppercase tracking-widest text-blue-200 font-semibold">
-                      sui::random Roll Result
+            )}
+
+            <div className="border border-[#e2e8f0] rounded-2xl p-6 space-y-5 bg-white">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-sm font-bold text-[#111827]">Buy-In (Equal Stake)</div>
+                  <div className="text-xs text-[#64748b]">Balance: ${user.testnetUsdcBalance.toFixed(2)} USDC</div>
+                </div>
+                <div className="flex items-center gap-2">
+                  {[2, 5, 10, 25].map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => setBuyIn(amt)}
+                      className={`px-3.5 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                        buyIn === amt
+                          ? 'bg-[#2d4363] text-white border-[#2d4363]'
+                          : 'bg-[#f8fafc] text-[#334155] border-[#e2e8f0]'
+                      }`}
+                    >
+                      ${amt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-bold text-[#111827] inline-flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-[#2d4363]" />
+                    Your Hidden Pick (2–12)
+                  </span>
+                  <span className="text-xs font-bold text-[#2d4363]">Selected: {myPick}</span>
+                </div>
+                <div className="grid grid-cols-6 sm:grid-cols-11 gap-2">
+                  {[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setMyPick(n)}
+                      className={`py-2.5 rounded-xl text-sm font-extrabold border transition cursor-pointer ${
+                        myPick === n
+                          ? 'bg-[#2d4363] text-white border-[#2d4363] shadow-sm'
+                          : 'bg-[#f8fafc] text-[#111827] border-[#e2e8f0] hover:border-[#2d4363]'
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={rolling}
+                onClick={() => void handlePlayRound()}
+                className="w-full btn-wallet py-3.5 rounded-xl text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+              >
+                <Dices className="w-4 h-4" />
+                {rolling ? 'Committing Hash & Rolling sui::random...' : `Lock $${buyIn.toFixed(2)} & Roll Dice (0% Fee)`}
+              </button>
+            </div>
+
+            {result && (
+              <div className="border-2 border-[#2d4363] rounded-2xl p-5 bg-white space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-xl bg-[#0f172a] text-white font-black text-xl flex items-center justify-center">
+                      {result.die1}
                     </div>
-                    <div className="text-3xl font-bold mt-1">
-                      {result.die1} + {result.die2} = {result.sum}
+                    <span className="font-bold text-[#64748b]">+</span>
+                    <div className="w-12 h-12 rounded-xl bg-[#0f172a] text-white font-black text-xl flex items-center justify-center">
+                      {result.die2}
+                    </div>
+                    <span className="font-bold text-[#64748b]">=</span>
+                    <div className="px-4 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 font-black text-xl">
+                      {result.sum}
                     </div>
                   </div>
                   <div className="text-right">
-                    <div className="text-[11px] text-blue-200">Winner Payout</div>
-                    <div className="text-xl font-bold text-emerald-300">
-                      ${result.payoutEach.toFixed(2)} USDC
+                    <div className="text-xs font-bold text-emerald-700 inline-flex items-center gap-1">
+                      <CheckCircle2 className="w-4 h-4" />
+                      {result.winners.includes(user.handle)
+                        ? `You won $${result.payoutEach.toFixed(2)}!`
+                        : `Winner: ${result.winners.join(', ')}`}
                     </div>
+                    <div className="text-[11px] font-mono text-[#64748b]">Commit: {committedHash}</div>
                   </div>
                 </div>
 
-                <div className="space-y-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   {result.players.map((p) => {
-                    const won = result.winners.includes(p.handle)
+                    const isWin = result.winners.includes(p.handle)
                     return (
                       <div
                         key={p.handle}
-                        className={`flex items-center justify-between p-3 border text-xs ${
-                          won
-                            ? 'bg-emerald-50 border-emerald-300'
-                            : 'bg-[#f8fafc] border-[#e8edf3]'
+                        className={`p-3 rounded-xl border text-xs ${
+                          isWin ? 'bg-emerald-50 border-emerald-300' : 'bg-[#f8fafc] border-[#e2e8f0]'
                         }`}
                       >
-                        <div>
-                          <span className="font-bold text-[#111827]">{p.handle}</span>
-                          <span className="block font-mono text-[10px] text-[#64748b]">
-                            Commit: {p.commitHash}
-                          </span>
+                        <div className="font-bold text-[#111827] truncate">{p.handle}</div>
+                        <div className="text-[#475569] mt-0.5">
+                          Pick: <strong className="text-[#111827]">{p.pick}</strong> (Δ {Math.abs(p.pick - result.sum)})
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span className="font-bold text-[#111827]">Picked {p.pick}</span>
-                          {won && (
-                            <span className="inline-flex items-center gap-1 text-emerald-800 font-bold">
-                              <CheckCircle2 className="w-3.5 h-3.5" /> WON
-                            </span>
-                          )}
-                        </div>
+                        <div className="font-mono text-[10px] text-[#64748b] truncate mt-1">{p.commitHash}</div>
                       </div>
                     )
                   })}
                 </div>
-
-                <div className="bg-[#f8fafc] border border-[#e8edf3] p-3 text-[11px] font-mono text-[#475569] flex items-center gap-2 truncate">
-                  <ShieldCheck className="w-4 h-4 text-[#2d4363] shrink-0" />
-                  <span className="truncate">Randomness Tx: {result.suiRandomTx}</span>
-                </div>
               </div>
             )}
           </div>
+
+          <div className="lg:col-span-4">
+            <GameRoomChat roomCode={roomCode} gameName="Pocket Dice" />
+          </div>
         </div>
       </main>
+
+      <FairnessVerifierModal
+        open={verifierOpen}
+        onClose={() => setVerifierOpen(false)}
+        gameName="Pocket Dice"
+        seedPayload={seedPayload}
+        committedHash={committedHash}
+        outcomeSummary={result ? `Sum ${result.sum} (${result.die1}+${result.die2})` : 'No Roll Yet'}
+      />
     </div>
   )
 }

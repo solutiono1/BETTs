@@ -22,10 +22,20 @@ const PORT = Number(process.env.PORT) || 4000
 const DATA_DIR = path.resolve(process.cwd(), 'data')
 const DB_FILE = path.join(DATA_DIR, 'db.json')
 
+interface GameChatMsg {
+  id: string
+  roomCode: string
+  sender: string
+  text: string
+  timestamp: string
+  isSystem?: boolean
+}
+
 interface ServerState {
   claimedHandles: string[]
   rooms: Array<Record<string, any>>
   tips: Array<{ id: string; roomId: string; from: string; to: string; amountUsdc: number; note: string; createdAt: string }>
+  gameChats?: Record<string, GameChatMsg[]>
 }
 
 const DEFAULT_HANDLES = ['tunde', 'kemi', 'yeti', 'segun', 'dami', 'emeka', 'chidi', 'oracle', 'admin', 'lofi']
@@ -250,6 +260,41 @@ app.post('/api/rooms/:id/tip', (req, res) => {
   saveDb()
   broadcastEvent('room_tip', tip)
   res.json({ ok: true, tip, feeUsdc: 0 })
+})
+
+// Live PvP Game Room Chat (SSE multi-tab sync — "Chat everywhere")
+app.get('/api/games/:code/chat', (req, res) => {
+  const code = String(req.params.code || '').toUpperCase()
+  const list = db.gameChats?.[code] ?? []
+  res.json({ messages: list })
+})
+
+app.post('/api/games/:code/chat', (req, res) => {
+  const code = String(req.params.code || '').toUpperCase()
+  const sender = String(req.body?.sender || 'guest.betts.sui')
+  const text = String(req.body?.text || '').trim().slice(0, 280)
+  const isSystem = Boolean(req.body?.isSystem)
+  if (!text) {
+    res.status(400).json({ ok: false, error: 'Empty message.' })
+    return
+  }
+  if (!db.gameChats) db.gameChats = {}
+  if (!db.gameChats[code]) db.gameChats[code] = []
+  const msg: GameChatMsg = {
+    id: `gmsg-${crypto.randomBytes(4).toString('hex')}`,
+    roomCode: code,
+    sender,
+    text,
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    isSystem,
+  }
+  db.gameChats[code].push(msg)
+  if (db.gameChats[code].length > 80) {
+    db.gameChats[code] = db.gameChats[code].slice(-80)
+  }
+  saveDb()
+  broadcastEvent('game_chat', msg)
+  res.json({ ok: true, message: msg })
 })
 
 app.listen(PORT, () => {

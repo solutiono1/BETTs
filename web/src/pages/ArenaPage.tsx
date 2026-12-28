@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { BadgeCheck, ChevronLeft, ChevronRight, Search, Send, Sparkles } from 'lucide-react'
 import {
+  CoinFlipArt2D,
   DualCrashArt2D,
   DualIcon2D,
   KenoArt2D,
   MinesDuelArt2D,
   MultiplayerIcon2D,
+  PlinkoArt2D,
   PocketDiceArt2D,
   YetiPongArt2D,
 } from '../components/GameArt2D'
@@ -26,16 +28,6 @@ interface OriginalGame {
 
 const ORIGINALS: OriginalGame[] = [
   {
-    id: 'pocket-dice',
-    title: 'POCKET DICE',
-    mode: 'Multiplayer',
-    status: 'LIVE',
-    route: '/arena/pocket-dice',
-    bgStyle: 'linear-gradient(180deg, #0b1628 0%, #1d4ed8 65%, #38bdf8 100%)',
-    feeLabel: '0% Fee',
-    renderArt: () => <PocketDiceArt2D className="w-28 h-28 drop-shadow-[0_12px_18px_rgba(0,0,0,0.35)]" />,
-  },
-  {
     id: 'yeti-pong',
     title: 'YETI PONG',
     mode: 'Dual',
@@ -46,19 +38,21 @@ const ORIGINALS: OriginalGame[] = [
     renderArt: () => <YetiPongArt2D className="w-28 h-28 drop-shadow-[0_12px_18px_rgba(0,0,0,0.35)]" />,
   },
   {
-    id: 'keno',
-    title: 'KENO',
+    id: 'pocket-dice',
+    title: 'POCKET DICE',
     mode: 'Multiplayer',
-    status: 'SOON',
-    bgStyle: 'linear-gradient(180deg, #0f172a 0%, #2d4363 60%, #5b9bd5 100%)',
-    feeLabel: '1% Fee',
-    renderArt: () => <KenoArt2D className="w-28 h-28 drop-shadow-[0_12px_18px_rgba(0,0,0,0.35)]" />,
+    status: 'LIVE',
+    route: '/arena/pocket-dice',
+    bgStyle: 'linear-gradient(180deg, #0b1628 0%, #1d4ed8 65%, #38bdf8 100%)',
+    feeLabel: '0% Fee',
+    renderArt: () => <PocketDiceArt2D className="w-28 h-28 drop-shadow-[0_12px_18px_rgba(0,0,0,0.35)]" />,
   },
   {
     id: 'mines-duel',
     title: 'MINES',
     mode: 'Dual',
-    status: 'SOON',
+    status: 'LIVE',
+    route: '/arena/mines',
     bgStyle: 'linear-gradient(180deg, #0b1320 0%, #164e63 62%, #0ea5e9 100%)',
     feeLabel: '1% Fee',
     renderArt: () => <MinesDuelArt2D className="w-28 h-28 drop-shadow-[0_12px_18px_rgba(0,0,0,0.35)]" />,
@@ -67,10 +61,41 @@ const ORIGINALS: OriginalGame[] = [
     id: 'dual-crash',
     title: 'CRASH',
     mode: 'Dual',
-    status: 'SOON',
+    status: 'LIVE',
+    route: '/arena/crash',
     bgStyle: 'linear-gradient(180deg, #171429 0%, #7c2d12 62%, #ea580c 100%)',
     feeLabel: '1% Fee',
     renderArt: () => <DualCrashArt2D className="w-28 h-28 drop-shadow-[0_12px_18px_rgba(0,0,0,0.35)]" />,
+  },
+  {
+    id: 'keno',
+    title: 'KENO',
+    mode: 'Multiplayer',
+    status: 'LIVE',
+    route: '/arena/keno',
+    bgStyle: 'linear-gradient(180deg, #0f172a 0%, #2d4363 60%, #5b9bd5 100%)',
+    feeLabel: '1% Fee',
+    renderArt: () => <KenoArt2D className="w-28 h-28 drop-shadow-[0_12px_18px_rgba(0,0,0,0.35)]" />,
+  },
+  {
+    id: 'coin-flip',
+    title: 'COIN FLIP',
+    mode: 'Dual',
+    status: 'LIVE',
+    route: '/arena/coin-flip',
+    bgStyle: 'linear-gradient(180deg, #1c1917 0%, #92400e 60%, #f59e0b 100%)',
+    feeLabel: '0.5% Fee',
+    renderArt: () => <CoinFlipArt2D className="w-28 h-28 drop-shadow-[0_12px_18px_rgba(0,0,0,0.35)]" />,
+  },
+  {
+    id: 'plinko-duel',
+    title: 'PLINKO',
+    mode: 'Dual',
+    status: 'LIVE',
+    route: '/arena/plinko',
+    bgStyle: 'linear-gradient(180deg, #1e1b4b 0%, #4338ca 60%, #38bdf8 100%)',
+    feeLabel: '1% Fee',
+    renderArt: () => <PlinkoArt2D className="w-28 h-28 drop-shadow-[0_12px_18px_rgba(0,0,0,0.35)]" />,
   },
 ]
 
@@ -112,10 +137,10 @@ export function ArenaPage() {
               <div className="mt-5 flex flex-wrap items-center gap-2.5">
                 <button
                   type="button"
-                  onClick={() => navigate('/arena/pocket-dice')}
+                  onClick={() => navigate('/arena/yeti-pong')}
                   className="bg-white text-[#111827] hover:bg-[#f1f5f9] font-semibold text-xs sm:text-sm px-6 py-2.5 rounded-xl shadow transition cursor-pointer"
                 >
-                  Play Now
+                  Play Yeti Pong
                 </button>
                 {!user.connected && (
                   <>
@@ -203,7 +228,7 @@ export function ArenaPage() {
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search 5 games"
+              placeholder="Search 7 live PvP games"
               className="w-full bg-[#f8fafc] border border-[#e2e8f0] rounded-xl pl-10 pr-4 py-2.5 text-sm text-[#111827] outline-none focus:border-[#2d4363]"
             />
           </div>

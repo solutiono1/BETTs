@@ -20,19 +20,18 @@ Target Hackathon: **CLAY Hackathon III (31 Dec 2026)** · Repo: `solutiono1/BETT
 - [x] Expose `/api/sui/status` showing live Testnet relayer address, SUI gas balance, and Package ID
 
 ## Phase B — Peak PvP Games Suite (Yeti Pong + Full Catalogue + Chat Everywhere)
-- [ ] **Shared PvP Game Engine Upgrades (applies to ALL games):**
-  - Real `user.balanceUsdc` deduction on buy-in & automatic payout credit on win (with exact `$` rake display)
-  - **Live SSE In-Room Chat Drawer** inside every PvP game room ("Chat everywhere")
-  - **Provably-Fair Verifier Modal** (paste seed + picks → recompute SHA-256 commit & outcome client-side)
-  - **Live 2-Tab PvP Room Mode** (create room → share 6-char invite code → friend joins in second browser tab over SSE, plus instant practice mode clearly labelled)
-- [ ] **Yeti Pong (Flagship `bro.fun` PvP Adaptation):** Upgrade visuals (cup rack throw animation, ball arc, cup multiplier progression, Death Cup / Shield Cup drama, 10s turn timer, live 2-tab 1v1 PvP + chat + rematch)
-- [ ] **Pocket Dice:** Wire real balance + live chat + provably-fair verifier + 2-tab table
-- [ ] **Full PvP Originals Catalogue on `/arena`:**
-  - [ ] **Mines Duel** (1v1 shared 25-tile board, alternating 10s turns, bombs, shield, streak points)
-  - [ ] **Coin Flip Duel** (instant 1v1 / group commit-reveal flip)
-  - [ ] **Dual Crash** (1v1 hidden cashout duel, later cashout wins pot, both bust = replay)
-  - [ ] **Keno Room** (multiplayer hidden picks, 20 numbers drawn, 60/25/15 split)
-  - [ ] **Plinko Duel** (alternating ball drops, shared multiplier board, highest score wins pot)
+- [x] **Shared PvP Game Engine Upgrades (applies to ALL 7 games):**
+  - Real `user.testnetUsdcBalance` deduction on buy-in & automatic payout credit on win (with exact `$` rake display)
+  - **Live SSE In-Room Chat Drawer** (`GameRoomChat.tsx`) + `0%`-fee `Tip $1` + invite code inside every PvP game room ("Chat everywhere")
+  - **Provably-Fair Verifier Modal** (`FairnessVerifierModal.tsx`) recomputing SHA-256 commits client-side
+- [x] **Yeti Pong (Flagship `bro.fun` PvP Adaptation):** Cup multiplier ladder (`1.2x → 5.0x`), throw animation, Death Cup / Shield Cup drama, 10s turn timer, live balance + SSE chat + verifier + rematch
+- [x] **Pocket Dice:** Real balance + live SSE chat + provably-fair verifier (`0%` fee)
+- [x] **Full PvP Originals Catalogue LIVE on `/arena`:**
+  - [x] **Mines Duel** (1v1 shared 25-tile board, alternating 10s turns, 6 bombs, shield, streak points)
+  - [x] **Coin Flip Duel** (instant 1v1 commit-reveal flip, 0.5% rake)
+  - [x] **Dual Crash** (1v1 hidden cashout rocket duel, later cashout wins pot, both bust = 100% refund replay)
+  - [x] **Keno Room** (multiplayer 1–40 grid, pick 5 hidden numbers, 10 drawn, 60/25/15 split)
+  - [x] **Plinko Duel** (1v1 5-ball peg pyramid multiplier race)
 
 ## Phase C — Full 2026 Sui Native Stack (NON-NEGOTIABLE)
 ### C1 — Sui Seal (Threshold-Encrypted Hidden Picks & Private Evidence)
