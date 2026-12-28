@@ -50,8 +50,8 @@ Target Hackathon: **CLAY Hackathon III (31 Dec 2026)** · Repo: `solutiono1/BETT
 - [ ] Wire **Mysten Enoki (`@mysten/enoki`)** Testnet Google zkLogin + sponsored gas flow (with seamless Testnet instant-session fallback)
 
 ## Phase E — Live Production Hosting (Keep Alive Past Dec 31 & Jan 3)
-- [ ] Deploy `server/` to **Railway** (persistent HTTPS API + SSE + Sui Relayer + Nautilus Oracle + LLM key — avoids Fly.io 5-min no-card kill)
-- [ ] Deploy `web/` to **Vercel** with `VITE_API_URL` pointed at Railway
+- [x] Deployed `server/` live on Vercel (`https://betts-api-sui.vercel.app`) with encrypted `SUI_RELAYER_MNEMONIC` for live Sui Testnet execution + Seal + Nautilus TEE + Circle CCTP
+- [x] Deployed `web/` live on Vercel (`https://betts-sui.vercel.app`) with `VITE_API_URL=https://betts-api-sui.vercel.app` & SPA rewrites
 - [ ] Full end-to-end live QA on desktop + mobile (360px) across two real browsers
 
 ## Phase F — Merge & CLAY Hackathon III Submission (By Dec 31)

@@ -8,6 +8,13 @@ The same event can be played two ways: **Play Publicly** in a public pool, or **
 
 BETTs is global and stablecoin-first by design: pots are designed to settle in native USDC on Sui, with cross-chain deposit intents and licensed local funding as the payments roadmap.
 
+## Live Production Deployment (CLAY Hackathon III)
+
+- **Live Web App:** [https://betts-sui.vercel.app](https://betts-sui.vercel.app)
+- **Live API & Sui Relayer:** [https://betts-api-sui.vercel.app/api/health](https://betts-api-sui.vercel.app/api/health)
+- **Package ID (Sui Testnet):** [`0x276d9b9d4137f6e43b68f17da2f7fe485b2941d077c6b9581cf80c350a665a4d`](https://suiscan.xyz/testnet/object/0x276d9b9d4137f6e43b68f17da2f7fe485b2941d077c6b9581cf80c350a665a4d)
+- **Publish Tx (Sui Testnet):** [`78WK7S3Njkwp49sympu2snheSBfadkp4G4BtNYLj2Yo7`](https://suiscan.xyz/testnet/tx/78WK7S3Njkwp49sympu2snheSBfadkp4G4BtNYLj2Yo7)
+
 ## Status
 
 - CLAY Hackathon III build, planning deadline 31 Dec 2026.
