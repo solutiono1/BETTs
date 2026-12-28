@@ -22,7 +22,7 @@ export const IDENTITY_REGISTRY_ID =
 
 export const SUI_COIN_TYPE = '0x2::sui::SUI'
 
-const DATA_DIR = path.resolve(process.cwd(), 'data')
+const DATA_DIR = process.env.VERCEL ? '/tmp/betts-data' : path.resolve(process.cwd(), 'data')
 const KEY_FILE = path.join(DATA_DIR, 'relayer-key.json')
 
 const client = new SuiGrpcClient({

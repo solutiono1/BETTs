@@ -33,7 +33,7 @@ import {
 } from './cctpService.js'
 
 const PORT = Number(process.env.PORT) || 4000
-const DATA_DIR = path.resolve(process.cwd(), 'data')
+const DATA_DIR = process.env.VERCEL ? '/tmp/betts-data' : path.resolve(process.cwd(), 'data')
 const DB_FILE = path.join(DATA_DIR, 'db.json')
 
 interface GameChatMsg {
@@ -401,6 +401,10 @@ app.get('/api/cctp/attestation/:domain/:txHash', async (req, res) => {
   res.json({ ok: true, ...result })
 })
 
-app.listen(PORT, () => {
-  console.log(`BETTs API + SSE server running on http://localhost:${PORT}`)
-})
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => {
+    console.log(`BETTs API + SSE server running on http://localhost:${PORT}`)
+  })
+}
+
+export default app
