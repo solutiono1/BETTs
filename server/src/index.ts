@@ -9,15 +9,33 @@ import {
   findCanonicalDuplicate,
   pinJsonToWalrus,
 } from './clerkAndWalrus.js'
+import {
+  anchorReceiptOnChain,
+  claimHandleOnChain,
+  createRoomOnChain,
+  ensureRelayerFunded,
+  getSuiRelayerStatus,
+  placeBetOnChain,
+} from './suiRelayer.js'
 
 const PORT = Number(process.env.PORT) || 4000
 const DATA_DIR = path.resolve(process.cwd(), 'data')
 const DB_FILE = path.join(DATA_DIR, 'db.json')
 
+interface GameChatMsg {
+  id: string
+  roomCode: string
+  sender: string
+  text: string
+  timestamp: string
+  isSystem?: boolean
+}
+
 interface ServerState {
   claimedHandles: string[]
   rooms: Array<Record<string, any>>
   tips: Array<{ id: string; roomId: string; from: string; to: string; amountUsdc: number; note: string; createdAt: string }>
+  gameChats?: Record<string, GameChatMsg[]>
 }
 
 const DEFAULT_HANDLES = ['tunde', 'kemi', 'yeti', 'segun', 'dami', 'emeka', 'chidi', 'oracle', 'admin', 'lofi']
@@ -74,12 +92,70 @@ app.get('/api/stream', (req, res) => {
   req.on('close', () => sseClients.delete(res))
 })
 
-// Permanent SuiNS handle registry check & claim
+// Sui Testnet Relayer status & auto-faucet
+app.get('/api/sui/status', async (_req, res) => {
+  const status = await getSuiRelayerStatus()
+  res.json(status)
+})
+
+app.post('/api/sui/faucet', async (_req, res) => {
+  const result = await ensureRelayerFunded()
+  const status = await getSuiRelayerStatus()
+  res.json({ ...result, status })
+})
+
+app.post('/api/sui/create-room', async (req, res) => {
+  const { question, category, isPrivate, rulesWalrusBlobId, rulesHashHex, deadlineMs } = req.body ?? {}
+  if (!question || !rulesWalrusBlobId || !rulesHashHex) {
+    res.status(400).json({ onChain: false, error: 'Missing required room anchor fields.' })
+    return
+  }
+  const result = await createRoomOnChain({
+    question: String(question),
+    category: String(category || 'Custom'),
+    isPrivate: Boolean(isPrivate),
+    rulesWalrusBlobId: String(rulesWalrusBlobId),
+    rulesHashHex: String(rulesHashHex),
+    deadlineMs: Number(deadlineMs) || Date.now() + 86_400_000,
+  })
+  res.json(result)
+})
+
+app.post('/api/sui/place-bet', async (req, res) => {
+  const { roomObjectId, side, amountMist } = req.body ?? {}
+  if (!roomObjectId || (side !== 'YES' && side !== 'NO')) {
+    res.status(400).json({ onChain: false, error: 'Missing roomObjectId or side.' })
+    return
+  }
+  const result = await placeBetOnChain({
+    roomObjectId: String(roomObjectId),
+    side,
+    amountMist: amountMist ? Number(amountMist) : undefined,
+  })
+  res.json(result)
+})
+
+app.post('/api/sui/anchor-receipt', async (req, res) => {
+  const { roomId, outcome, rulesWalrusBlobId, rulesHashHex } = req.body ?? {}
+  if (!roomId || !outcome) {
+    res.status(400).json({ onChain: false, error: 'Missing roomId or outcome.' })
+    return
+  }
+  const result = await anchorReceiptOnChain({
+    roomId: String(roomId),
+    outcome: String(outcome),
+    rulesWalrusBlobId: String(rulesWalrusBlobId || 'walrus-local'),
+    rulesHashHex: String(rulesHashHex || '0'.repeat(64)),
+  })
+  res.json(result)
+})
+
+// Permanent SuiNS handle registry check & claim (sponsored Sui Testnet Move call)
 app.get('/api/handles', (_req, res) => {
   res.json({ claimedHandles: db.claimedHandles })
 })
 
-app.post('/api/handles/claim', (req, res) => {
+app.post('/api/handles/claim', async (req, res) => {
   const clean = String(req.body?.prefix ?? '').toLowerCase().replace(/[^a-z0-9]/g, '')
   if (clean.length < 3 || clean.length > 20) {
     res.status(400).json({ ok: false, error: 'Handle must be 3–20 lowercase letters/numbers.' })
@@ -91,7 +167,12 @@ app.post('/api/handles/claim', (req, res) => {
   }
   db.claimedHandles.push(clean)
   saveDb()
-  res.json({ ok: true, handle: `${clean}.betts.sui` })
+  const onChainResult = await claimHandleOnChain(clean)
+  res.json({
+    ok: true,
+    handle: `${clean}.betts.sui`,
+    ...onChainResult,
+  })
 })
 
 // Server-side Walrus Testnet pinning (avoids browser CORS issues)
@@ -179,6 +260,41 @@ app.post('/api/rooms/:id/tip', (req, res) => {
   saveDb()
   broadcastEvent('room_tip', tip)
   res.json({ ok: true, tip, feeUsdc: 0 })
+})
+
+// Live PvP Game Room Chat (SSE multi-tab sync — "Chat everywhere")
+app.get('/api/games/:code/chat', (req, res) => {
+  const code = String(req.params.code || '').toUpperCase()
+  const list = db.gameChats?.[code] ?? []
+  res.json({ messages: list })
+})
+
+app.post('/api/games/:code/chat', (req, res) => {
+  const code = String(req.params.code || '').toUpperCase()
+  const sender = String(req.body?.sender || 'guest.betts.sui')
+  const text = String(req.body?.text || '').trim().slice(0, 280)
+  const isSystem = Boolean(req.body?.isSystem)
+  if (!text) {
+    res.status(400).json({ ok: false, error: 'Empty message.' })
+    return
+  }
+  if (!db.gameChats) db.gameChats = {}
+  if (!db.gameChats[code]) db.gameChats[code] = []
+  const msg: GameChatMsg = {
+    id: `gmsg-${crypto.randomBytes(4).toString('hex')}`,
+    roomCode: code,
+    sender,
+    text,
+    timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    isSystem,
+  }
+  db.gameChats[code].push(msg)
+  if (db.gameChats[code].length > 80) {
+    db.gameChats[code] = db.gameChats[code].slice(-80)
+  }
+  saveDb()
+  broadcastEvent('game_chat', msg)
+  res.json({ ok: true, message: msg })
 })
 
 app.listen(PORT, () => {

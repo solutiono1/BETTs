@@ -26,10 +26,15 @@ BETTs is global and stablecoin-first by design: pots are designed to settle in n
 ## Architecture
 
 - **Frontend (`web/`):** Vite + React + TypeScript + Tailwind CSS
-- **Smart Contracts (`contracts/betts/`):** Sui Move 2024 (`betts::escrow` — segregated per-room escrow, rules hash locked before stakes, parimutuel payout split, 24h dispute window, 0%-fee void refunds)
+- **Backend (`server/`):** Node + Express + TypeScript API & real-time SSE multi-tab sync (`/api/stream`)
+- **Smart Contracts (`contracts/betts/`):** Sui Move 2024 (`escrow`, `identity`, `pocket_dice`, `yeti_pong` — segregated per-room escrow, Walrus rules hash locked before stakes, parimutuel payout split, 24h dispute window, 0%-fee void refunds, `sui::random` PvP games)
 - **Storage & Proofs:** Walrus Testnet for immutable rules JSON & evidence blobs + SHA-256 verification
 - **Identity & Gas:** Sui zkLogin + Enoki Sponsored Gas + permanent one-time `.betts.sui` SuiNS subnames
-- **Package ID (Sui Testnet):** _Pending testnet publish_
+- **Package ID (Sui Testnet):** [`0x276d9b9d4137f6e43b68f17da2f7fe485b2941d077c6b9581cf80c350a665a4d`](https://suiscan.xyz/testnet/object/0x276d9b9d4137f6e43b68f17da2f7fe485b2941d077c6b9581cf80c350a665a4d)
+- **Publish Tx (Sui Testnet):** [`78WK7S3Njkwp49sympu2snheSBfadkp4G4BtNYLj2Yo7`](https://suiscan.xyz/testnet/tx/78WK7S3Njkwp49sympu2snheSBfadkp4G4BtNYLj2Yo7)
+- **Shared Objects (Sui Testnet):**
+  - `PlatformConfig`: `0x597accb62bf1d3a29d1a60f215eb2adc6dd53fcd864dff250fa26a257e64a381`
+  - `IdentityRegistry`: `0x254854874f2240918396f3f04b716d07603c0fa4e7809e0e649335f821740500`
 
 ## Setup
 

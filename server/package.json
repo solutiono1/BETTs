@@ -9,6 +9,7 @@
     "build": "tsc --noEmit"
   },
   "dependencies": {
+    "@mysten/sui": "^3.2.0",
     "cors": "^2.8.5",
     "express": "^5.1.0"
   },

@@ -145,6 +145,35 @@ export function KenoArt2D({ className = 'w-28 h-28' }: { className?: string }) {
   )
 }
 
+export function YetiPongArt2D({ className = 'w-28 h-28' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 120 120" fill="none" className={className} aria-hidden="true">
+      {/* Back row cups */}
+      <g>
+        <path d="M22 44H46L42 74H26L22 44Z" fill="#dc2626" stroke="#0f172a" strokeWidth="3" strokeLinejoin="round" />
+        <ellipse cx="34" cy="44" rx="12" ry="4.5" fill="#f8fafc" stroke="#0f172a" strokeWidth="2.5" />
+        <ellipse cx="34" cy="44" rx="8" ry="2.5" fill="#fbbf24" />
+      </g>
+      <g>
+        <path d="M74 44H98L94 74H78L74 44Z" fill="#dc2626" stroke="#0f172a" strokeWidth="3" strokeLinejoin="round" />
+        <ellipse cx="86" cy="44" rx="12" ry="4.5" fill="#f8fafc" stroke="#0f172a" strokeWidth="2.5" />
+        <ellipse cx="86" cy="44" rx="8" ry="2.5" fill="#fbbf24" />
+      </g>
+      {/* Center front cup (Death Cup / Yeti Cup) */}
+      <g>
+        <path d="M44 54H76L71 96H49L44 54Z" fill="#ef4444" stroke="#0f172a" strokeWidth="3.5" strokeLinejoin="round" />
+        <ellipse cx="60" cy="54" rx="16" ry="5.5" fill="#ffffff" stroke="#0f172a" strokeWidth="3" />
+        <ellipse cx="60" cy="54" rx="11" ry="3.2" fill="#38bdf8" />
+        <path d="M51 69H69M52 78H68" stroke="#ffffff" strokeOpacity="0.45" strokeWidth="2.5" strokeLinecap="round" />
+      </g>
+      {/* Flying ping-pong ball + arc */}
+      <path d="M24 22C40 12 54 16 60 32" stroke="#ffffff" strokeWidth="2.5" strokeDasharray="5 4" strokeLinecap="round" />
+      <circle cx="62" cy="34" r="9.5" fill="#ffffff" stroke="#0f172a" strokeWidth="3" />
+      <circle cx="59" cy="31" r="2.5" fill="#e2e8f0" />
+    </svg>
+  )
+}
+
 export function RouletteArt2D({ className = 'w-28 h-28' }: { className?: string }) {
   return (
     <svg viewBox="0 0 120 120" fill="none" className={className} aria-hidden="true">
@@ -155,6 +184,61 @@ export function RouletteArt2D({ className = 'w-28 h-28' }: { className?: string 
       <line x1="38" y1="60" x2="82" y2="60" stroke="#e2e8f0" strokeWidth="3" strokeLinecap="round" />
       <circle cx="60" cy="60" r="7" fill="#fbbf24" stroke="#0f172a" strokeWidth="2.5" />
       <circle cx="84" cy="40" r="4" fill="#ffffff" />
+    </svg>
+  )
+}
+
+export function CoinFlipArt2D({ className = 'w-28 h-28' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 120 120" fill="none" className={className} aria-hidden="true">
+      {/* Motion arcs */}
+      <path d="M22 44C24 24 40 14 58 14" stroke="#fde68a" strokeWidth="3" strokeDasharray="5 5" strokeLinecap="round" />
+      <path d="M98 76C96 96 80 106 62 106" stroke="#fde68a" strokeWidth="3" strokeDasharray="5 5" strokeLinecap="round" />
+      {/* Coin edge */}
+      <ellipse cx="64" cy="62" rx="34" ry="34" fill="#b45309" stroke="#0f172a" strokeWidth="3.5" />
+      {/* Coin face */}
+      <circle cx="58" cy="58" r="34" fill="url(#coinGold)" stroke="#0f172a" strokeWidth="3.5" />
+      <circle cx="58" cy="58" r="25" fill="none" stroke="#fef3c7" strokeWidth="2.5" strokeDasharray="6 4" />
+      {/* Sui droplet emblem */}
+      <path
+        d="M58 40C58 40 46 53 46 61C46 67.6 51.4 73 58 73C64.6 73 70 67.6 70 61C70 53 58 40 58 40Z"
+        fill="#ffffff"
+        stroke="#0f172a"
+        strokeWidth="2.8"
+        strokeLinejoin="round"
+      />
+      <defs>
+        <linearGradient id="coinGold" x1="24" y1="24" x2="92" y2="92" gradientUnits="userSpaceOnUse">
+          <stop stopColor="#fde047" />
+          <stop offset="0.55" stopColor="#f59e0b" />
+          <stop offset="1" stopColor="#d97706" />
+        </linearGradient>
+      </defs>
+    </svg>
+  )
+}
+
+export function PlinkoArt2D({ className = 'w-28 h-28' }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 120 120" fill="none" className={className} aria-hidden="true">
+      {/* Peg pyramid */}
+      <circle cx="60" cy="24" r="4.5" fill="#ffffff" stroke="#0f172a" strokeWidth="2.5" />
+      <circle cx="46" cy="42" r="4.5" fill="#ffffff" stroke="#0f172a" strokeWidth="2.5" />
+      <circle cx="74" cy="42" r="4.5" fill="#ffffff" stroke="#0f172a" strokeWidth="2.5" />
+      <circle cx="32" cy="60" r="4.5" fill="#ffffff" stroke="#0f172a" strokeWidth="2.5" />
+      <circle cx="60" cy="60" r="4.5" fill="#ffffff" stroke="#0f172a" strokeWidth="2.5" />
+      <circle cx="88" cy="60" r="4.5" fill="#ffffff" stroke="#0f172a" strokeWidth="2.5" />
+      <circle cx="24" cy="78" r="4.5" fill="#ffffff" stroke="#0f172a" strokeWidth="2.5" />
+      <circle cx="48" cy="78" r="4.5" fill="#ffffff" stroke="#0f172a" strokeWidth="2.5" />
+      <circle cx="72" cy="78" r="4.5" fill="#ffffff" stroke="#0f172a" strokeWidth="2.5" />
+      <circle cx="96" cy="78" r="4.5" fill="#ffffff" stroke="#0f172a" strokeWidth="2.5" />
+      {/* Dropping ball */}
+      <circle cx="53" cy="33" r="8" fill="#38bdf8" stroke="#0f172a" strokeWidth="3" />
+      {/* Multiplier buckets */}
+      <rect x="16" y="92" width="18" height="14" rx="4" fill="#ef4444" stroke="#0f172a" strokeWidth="2.5" />
+      <rect x="38" y="92" width="18" height="14" rx="4" fill="#f59e0b" stroke="#0f172a" strokeWidth="2.5" />
+      <rect x="64" y="92" width="18" height="14" rx="4" fill="#f59e0b" stroke="#0f172a" strokeWidth="2.5" />
+      <rect x="86" y="92" width="18" height="14" rx="4" fill="#ef4444" stroke="#0f172a" strokeWidth="2.5" />
     </svg>
   )
 }

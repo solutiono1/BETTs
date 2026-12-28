@@ -8,6 +8,7 @@ module betts::escrow_tests {
     use betts::escrow::{Self, PlatformConfig, PredictionRoom};
 
     #[test]
+    #[allow(deprecated_usage)]
     fun test_full_pvp_room_settlement_and_rake_split() {
         let admin = @0xAD;
         let alice = @0xA1;

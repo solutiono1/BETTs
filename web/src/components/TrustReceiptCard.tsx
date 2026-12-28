@@ -1,4 +1,11 @@
-import { CheckCircle2, RefreshCw, ShieldCheck } from 'lucide-react'
+import { CheckCircle2, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react'
+import {
+  BETTS_PACKAGE_ID,
+  BETTS_PUBLISH_TX_DIGEST,
+  shortAddress,
+  suiscanObjectUrl,
+  suiscanTxUrl,
+} from '../config/sui'
 import type { TrustReceipt } from '../types/betts'
 
 interface TrustReceiptCardProps {
@@ -67,11 +74,55 @@ export function TrustReceiptCard({ receipt, onRematch }: TrustReceiptCardProps) 
             <span className="text-[#64748b] font-sans font-semibold">Walrus Evidence:</span> {receipt.evidenceWalrusBlobId}
           </div>
         )}
-        <div className="truncate">
-          <span className="text-[#64748b] font-sans font-semibold">Escrow Object:</span> {receipt.escrowTxDigest}
+        <div className="truncate flex items-center justify-between gap-2">
+          <span className="truncate">
+            <span className="text-[#64748b] font-sans font-semibold">Escrow Object:</span> {receipt.escrowTxDigest}
+          </span>
+          {receipt.escrowTxDigest.startsWith('0x') && receipt.escrowTxDigest.length === 66 && (
+            <a
+              href={suiscanObjectUrl(receipt.escrowTxDigest)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0 inline-flex items-center gap-0.5 text-[#2d4363] font-sans font-semibold hover:underline"
+            >
+              View <ExternalLink className="w-2.5 h-2.5" />
+            </a>
+          )}
         </div>
-        <div className="truncate">
-          <span className="text-[#64748b] font-sans font-semibold">Payout Tx:</span> {receipt.payoutTxDigest}
+        <div className="truncate flex items-center justify-between gap-2">
+          <span className="truncate">
+            <span className="text-[#64748b] font-sans font-semibold">Payout Tx:</span> {receipt.payoutTxDigest}
+          </span>
+          {!receipt.payoutTxDigest.startsWith('0x') && receipt.payoutTxDigest.length >= 40 && (
+            <a
+              href={suiscanTxUrl(receipt.payoutTxDigest)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="shrink-0 inline-flex items-center gap-0.5 text-[#2d4363] font-sans font-semibold hover:underline"
+            >
+              Suiscan <ExternalLink className="w-2.5 h-2.5" />
+            </a>
+          )}
+        </div>
+        <div className="pt-2 mt-1 border-t border-[#e2e8f0] flex flex-wrap items-center justify-between gap-2 font-sans">
+          <a
+            href={suiscanObjectUrl(BETTS_PACKAGE_ID)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-[#2d4363] font-semibold hover:underline"
+          >
+            Sui Testnet Package ({shortAddress(BETTS_PACKAGE_ID)})
+            <ExternalLink className="w-3 h-3" />
+          </a>
+          <a
+            href={suiscanTxUrl(BETTS_PUBLISH_TX_DIGEST)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-[#2d4363] font-semibold hover:underline"
+          >
+            Verify On Suiscan
+            <ExternalLink className="w-3 h-3" />
+          </a>
         </div>
       </div>
 

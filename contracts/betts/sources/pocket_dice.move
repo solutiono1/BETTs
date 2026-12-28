@@ -72,7 +72,7 @@ module betts::pocket_dice {
             stage: STAGE_COMMIT,
             reveal_deadline_ms: 0,
             pot: balance::zero<T>(),
-            players: vector::empty(),
+            players: vector[],
             commitments: table::new(ctx),
             revealed_picks: table::new(ctx),
             revealed_count: 0,
@@ -129,7 +129,7 @@ module betts::pocket_dice {
     public fun reveal_pick<T>(
         tbl: &mut DiceTable<T>,
         pick: u8,
-        mut salt: vector<u8>,
+        salt: vector<u8>,
         ctx: &mut TxContext,
     ) {
         assert!(tbl.stage == STAGE_REVEAL, EWrongStage);
@@ -138,7 +138,7 @@ module betts::pocket_dice {
         let player = ctx.sender();
         let expected = *table::borrow(&tbl.commitments, player);
 
-        let mut payload = vector::singleton(pick);
+        let mut payload = vector[pick];
         vector::append(&mut payload, salt);
         let computed = hash::blake2b256(&payload);
         assert!(computed == expected, ECommitMismatch);
@@ -187,7 +187,7 @@ module betts::pocket_dice {
         };
 
         // Collect winners & split 100% of pot (0% rake)
-        let mut winners = vector::empty<address>();
+        let mut winners = vector<address>[];
         i = 0;
         while (i < n) {
             let p = *vector::borrow(&tbl.players, i);

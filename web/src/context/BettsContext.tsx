@@ -1,6 +1,15 @@
 import React, { createContext, useContext, useEffect, useState } from 'react'
 import { SEED_ROOMS } from '../data/seedRooms'
-import { sendTipToServer, syncRoomToServer } from '../lib/api'
+import {
+  API_BASE,
+  anchorReceiptOnChainApi,
+  claimHandleOnChainApi,
+  createRoomOnChainApi,
+  fetchServerRooms,
+  placeBetOnChainApi,
+  sendTipToServer,
+  syncRoomToServer,
+} from '../lib/api'
 import { publishRulesToWalrus, randomTxDigest } from '../lib/walrus'
 import type {
   AIDraftResult,
@@ -76,6 +85,7 @@ interface BettsContextValue {
   raiseDispute: (roomId: string, reason: string) => void
   finalizeOrArbitrate: (roomId: string, outcome: 'YES' | 'NO' | 'VOID', resolverLabel: string) => TrustReceipt | null
   rematchRoom: (sourceRoomId: string) => Promise<Room | null>
+  adjustGameBalance: (deltaUsdc: number, xpGain?: number) => { ok: boolean; error?: string }
 }
 
 const BettsContext = createContext<BettsContextValue | null>(null)
@@ -122,6 +132,48 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
     }
   }, [claimedHandles])
 
+  // Real-time multi-tab / multi-browser SSE sync + initial server hydration
+  useEffect(() => {
+    let active = true
+    void fetchServerRooms().then((serverRooms) => {
+      if (!active || serverRooms.length === 0) return
+      setRooms((prev) => {
+        const map = new Map<string, Room>()
+        for (const r of prev) map.set(r.id, r)
+        for (const sr of serverRooms as Room[]) {
+          if (sr?.id) map.set(sr.id, sr)
+        }
+        return Array.from(map.values())
+      })
+    })
+
+    let es: EventSource | null = null
+    try {
+      es = new EventSource(`${API_BASE}/api/stream`)
+      es.addEventListener('room_updated', (evt) => {
+        try {
+          const incoming = JSON.parse((evt as MessageEvent).data) as Room
+          if (!incoming?.id) return
+          setRooms((prev) => {
+            const exists = prev.some((r) => r.id === incoming.id)
+            return exists
+              ? prev.map((r) => (r.id === incoming.id ? incoming : r))
+              : [incoming, ...prev]
+          })
+        } catch {
+          // ignore malformed SSE frame
+        }
+      })
+    } catch {
+      // ignore if SSE unavailable
+    }
+
+    return () => {
+      active = false
+      es?.close()
+    }
+  }, [])
+
   const openAuthModal = (mode: 'signin' | 'signup') => {
     setAuthModalMode(mode)
     setWalletModalOpen(true)
@@ -166,6 +218,11 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
         address: '0x1a9f4c8e2b7d...77cc',
         sponsoredGasEnabled: true,
       }))
+      void claimHandleOnChainApi(clean).then((res) => {
+        if (res?.onChain && res.userAddress) {
+          setUser((prev) => ({ ...prev, address: res.userAddress! }))
+        }
+      })
       setWalletModalOpen(false)
       return { ok: true }
     }
@@ -198,6 +255,11 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
       handle: `${clean}.betts.sui`,
       handleClaimed: true,
     }))
+    void claimHandleOnChainApi(clean).then((res) => {
+      if (res?.onChain && res.userAddress) {
+        setUser((prev) => ({ ...prev, address: res.userAddress! }))
+      }
+    })
     return { ok: true }
   }
 
@@ -316,16 +378,19 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
     }
 
     const txDigest = randomTxDigest()
+    const stakeId = `st-${Date.now()}`
+    let targetEscrowObjectId = ''
     setRooms((prev) =>
       prev.map((room) => {
         if (room.id !== roomId) return room
-        return {
+        targetEscrowObjectId = room.escrowObjectId
+        const updated: Room = {
           ...room,
           yesPoolUsdc: room.yesPoolUsdc + (side === 'YES' ? amountUsdc : 0),
           noPoolUsdc: room.noPoolUsdc + (side === 'NO' ? amountUsdc : 0),
           stakes: [
             {
-              id: `st-${Date.now()}`,
+              id: stakeId,
               playerHandle: user.handle,
               playerAddress: user.address,
               side,
@@ -346,8 +411,27 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
             },
           ],
         }
+        void syncRoomToServer(updated)
+        return updated
       }),
     )
+
+    if (targetEscrowObjectId.startsWith('0x') && targetEscrowObjectId.length === 66) {
+      void placeBetOnChainApi({ roomObjectId: targetEscrowObjectId, side }).then((res) => {
+        if (!res?.onChain || !res.txDigest) return
+        setRooms((prev) =>
+          prev.map((room) => {
+            if (room.id !== roomId) return room
+            const updated: Room = {
+              ...room,
+              stakes: room.stakes.map((s) => (s.id === stakeId ? { ...s, txDigest: res.txDigest! } : s)),
+            }
+            void syncRoomToServer(updated)
+            return updated
+          }),
+        )
+      })
+    }
 
     setUser((prev) => ({
       ...prev,
@@ -383,6 +467,14 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
     }
 
     const walrus = await publishRulesToWalrus(rulesPayload)
+    const onChain = await createRoomOnChainApi({
+      question: draft.question,
+      category: draft.category,
+      isPrivate: draft.isPrivate,
+      rulesWalrusBlobId: walrus.blobId,
+      rulesHashHex: walrus.rulesHash,
+      deadlineMs: Date.parse(draft.deadlineIso) || Date.now() + 86_400_000,
+    })
     const id = `room-${Date.now().toString(36)}`
     const inviteCode = `${draft.category.slice(0, 3).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`
 
@@ -421,7 +513,7 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
       status: 'OPEN',
       rulesWalrusBlobId: walrus.blobId,
       rulesHash: walrus.rulesHash,
-      escrowObjectId: randomTxDigest(),
+      escrowObjectId: onChain?.onChain && onChain.roomObjectId ? onChain.roomObjectId : randomTxDigest(),
       bannerTheme: themeMap[draft.category],
       stakes: stakeAmt > 0 && initialSide
         ? [
@@ -502,23 +594,24 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
       xp: (prev.xp ?? 0) + 15,
     }))
     setRooms((prev) =>
-      prev.map((r) =>
-        r.id === roomId
-          ? {
-              ...r,
-              messages: [
-                ...r.messages,
-                {
-                  id: `tip-${Date.now()}`,
-                  sender: 'BETTs Gift (0% Fee)',
-                  text: `${user.handle} gifted $${amountUsdc.toFixed(2)} USDC to ${toHandle}: "${note}"`,
-                  timestamp: 'Just now',
-                  isSystem: true,
-                },
-              ],
-            }
-          : r,
-      ),
+      prev.map((r) => {
+        if (r.id !== roomId) return r
+        const updated: Room = {
+          ...r,
+          messages: [
+            ...r.messages,
+            {
+              id: `tip-${Date.now()}`,
+              sender: 'BETTs Gift (0% Fee)',
+              text: `${user.handle} gifted $${amountUsdc.toFixed(2)} USDC to ${toHandle}: "${note}"`,
+              timestamp: 'Just now',
+              isSystem: true,
+            },
+          ],
+        }
+        void syncRoomToServer(updated)
+        return updated
+      }),
     )
     void sendTipToServer(roomId, user.handle, toHandle, amountUsdc, note)
     return { ok: true }
@@ -529,22 +622,23 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
     if (!trimmed) return
     const sender = user.connected ? user.handle : 'guest.betts.sui'
     setRooms((prev) =>
-      prev.map((r) =>
-        r.id === roomId
-          ? {
-              ...r,
-              messages: [
-                ...r.messages,
-                {
-                  id: `msg-${Date.now()}`,
-                  sender,
-                  text: trimmed,
-                  timestamp: 'Just now',
-                },
-              ],
-            }
-          : r,
-      ),
+      prev.map((r) => {
+        if (r.id !== roomId) return r
+        const updated: Room = {
+          ...r,
+          messages: [
+            ...r.messages,
+            {
+              id: `msg-${Date.now()}`,
+              sender,
+              text: trimmed,
+              timestamp: 'Just now',
+            },
+          ],
+        }
+        void syncRoomToServer(updated)
+        return updated
+      }),
     )
   }
 
@@ -558,53 +652,55 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
     })
 
     setRooms((prev) =>
-      prev.map((r) =>
-        r.id === roomId
-          ? {
-              ...r,
-              status: 'PROPOSED',
-              proposedOutcome: outcome,
-              evidenceSummary,
-              evidenceWalrusBlobId: walrus.blobId,
-              messages: [
-                ...r.messages,
-                {
-                  id: `msg-${Date.now()}`,
-                  sender: 'BETTs Escrow',
-                  text: `Resolution proposed: ${outcome}. Evidence anchored on Walrus (${walrus.blobId.slice(0, 16)}...). 24h dispute window started.`,
-                  timestamp: 'Just now',
-                  isSystem: true,
-                },
-              ],
-            }
-          : r,
-      ),
+      prev.map((r) => {
+        if (r.id !== roomId) return r
+        const updated: Room = {
+          ...r,
+          status: 'PROPOSED',
+          proposedOutcome: outcome,
+          evidenceSummary,
+          evidenceWalrusBlobId: walrus.blobId,
+          messages: [
+            ...r.messages,
+            {
+              id: `msg-${Date.now()}`,
+              sender: 'BETTs Escrow',
+              text: `Resolution proposed: ${outcome}. Evidence anchored on Walrus (${walrus.blobId.slice(0, 16)}...). 24h dispute window started.`,
+              timestamp: 'Just now',
+              isSystem: true,
+            },
+          ],
+        }
+        void syncRoomToServer(updated)
+        return updated
+      }),
     )
   }
 
   const raiseDispute = (roomId: string, reason: string) => {
     const challenger = user.connected ? user.handle : 'challenger.betts.sui'
     setRooms((prev) =>
-      prev.map((r) =>
-        r.id === roomId
-          ? {
-              ...r,
-              status: 'DISPUTED',
-              disputeReason: reason,
-              disputeChallenger: challenger,
-              messages: [
-                ...r.messages,
-                {
-                  id: `msg-${Date.now()}`,
-                  sender: 'BETTs Escrow',
-                  text: `Dispute raised by ${challenger}: "${reason}". Escalated to Arbitrator queue.`,
-                  timestamp: 'Just now',
-                  isSystem: true,
-                },
-              ],
-            }
-          : r,
-      ),
+      prev.map((r) => {
+        if (r.id !== roomId) return r
+        const updated: Room = {
+          ...r,
+          status: 'DISPUTED',
+          disputeReason: reason,
+          disputeChallenger: challenger,
+          messages: [
+            ...r.messages,
+            {
+              id: `msg-${Date.now()}`,
+              sender: 'BETTs Escrow',
+              text: `Dispute raised by ${challenger}: "${reason}". Escalated to Arbitrator queue.`,
+              timestamp: 'Just now',
+              isSystem: true,
+            },
+          ],
+        }
+        void syncRoomToServer(updated)
+        return updated
+      }),
     )
   }
 
@@ -648,28 +744,49 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
     }
 
     setRooms((prev) =>
-      prev.map((r) =>
-        r.id === roomId
-          ? {
-              ...r,
-              status: isVoid ? 'VOIDED' : 'SETTLED',
-              receipt,
-              messages: [
-                ...r.messages,
-                {
-                  id: `msg-${Date.now()}`,
-                  sender: 'BETTs Escrow',
-                  text: isVoid
-                    ? `Room VOIDED by ${resolverLabel}. 0% rake — 100% of stakes automatically refunded.`
-                    : `Room SETTLED (${outcome} wins) by ${resolverLabel}. Net pot $${netDistributableUsdc.toFixed(2)} paid automatically. Trust Receipt issued.`,
-                  timestamp: 'Just now',
-                  isSystem: true,
-                },
-              ],
-            }
-          : r,
-      ),
+      prev.map((r) => {
+        if (r.id !== roomId) return r
+        const updated: Room = {
+          ...r,
+          status: isVoid ? 'VOIDED' : 'SETTLED',
+          receipt,
+          messages: [
+            ...r.messages,
+            {
+              id: `msg-${Date.now()}`,
+              sender: 'BETTs Escrow',
+              text: isVoid
+                ? `Room VOIDED by ${resolverLabel}. 0% rake — 100% of stakes automatically refunded.`
+                : `Room SETTLED (${outcome} wins) by ${resolverLabel}. Net pot $${netDistributableUsdc.toFixed(2)} paid automatically. Trust Receipt issued.`,
+              timestamp: 'Just now',
+              isSystem: true,
+            },
+          ],
+        }
+        void syncRoomToServer(updated)
+        return updated
+      }),
     )
+
+    void anchorReceiptOnChainApi({
+      roomId: target.id,
+      outcome,
+      rulesWalrusBlobId: target.rulesWalrusBlobId,
+      rulesHashHex: target.rulesHash,
+    }).then((res) => {
+      if (!res?.onChain || !res.txDigest) return
+      setRooms((prev) =>
+        prev.map((r) => {
+          if (r.id !== roomId || !r.receipt) return r
+          const updated: Room = {
+            ...r,
+            receipt: { ...r.receipt, payoutTxDigest: res.txDigest! },
+          }
+          void syncRoomToServer(updated)
+          return updated
+        }),
+      )
+    })
 
     // Credit connected user's balance with winning share or 100% void refund
     const userStakes = target.stakes.filter((s) => s.playerHandle === user.handle)
@@ -749,6 +866,21 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
         raiseDispute,
         finalizeOrArbitrate,
         rematchRoom,
+        adjustGameBalance: (deltaUsdc: number, xpGain = 0) => {
+          if (!user.connected) {
+            openAuthModal('signup')
+            return { ok: false, error: 'Sign in first to play PvP games.' }
+          }
+          if (deltaUsdc < 0 && user.testnetUsdcBalance + deltaUsdc < 0) {
+            return { ok: false, error: 'Insufficient Testnet USDC. Claim free Testnet USDC in your wallet.' }
+          }
+          setUser((prev) => ({
+            ...prev,
+            testnetUsdcBalance: Math.max(0, Math.round((prev.testnetUsdcBalance + deltaUsdc) * 100) / 100),
+            xp: (prev.xp ?? 0) + Math.max(0, xpGain),
+          }))
+          return { ok: true }
+        },
       }}
     >
       {children}
