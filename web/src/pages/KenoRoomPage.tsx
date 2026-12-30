@@ -69,10 +69,23 @@ export function KenoRoomPage() {
       ].sort((a, b) => b.hits - a.hits)
 
       const splits = [0.6, 0.25, 0.15, 0]
-      const board = rows.map((r, idx) => ({
-        ...r,
-        payout: Math.round(netPot * splits[idx] * 100) / 100,
-      }))
+      // Fair equal tie-splitting across tied hit counts (Closes FE-06 tie-breaker bias)
+      const board: Array<{ handle: string; hits: number; payout: number }> = []
+      let idx = 0
+      while (idx < rows.length) {
+        let end = idx
+        while (end + 1 < rows.length && rows[end + 1].hits === rows[idx].hits) {
+          end += 1
+        }
+        let combinedShare = 0
+        for (let k = idx; k <= end; k++) combinedShare += splits[k] ?? 0
+        const tiedCount = end - idx + 1
+        const eachPayout = Math.round(((netPot * combinedShare) / tiedCount) * 100) / 100
+        for (let k = idx; k <= end; k++) {
+          board.push({ ...rows[k], payout: eachPayout })
+        }
+        idx = end + 1
+      }
       const myRow = board.find((b) => b.handle === user.handle)
       if (myRow && myRow.payout > 0) {
         adjustGameBalance(myRow.payout, 25)

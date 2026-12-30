@@ -140,7 +140,7 @@ export function LandingPage() {
               <a
                 href="https://x.com/lofitheyeti"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 aria-label="BETTs on X"
                 className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white text-[#111827] shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition"
               >
@@ -149,7 +149,7 @@ export function LandingPage() {
               <a
                 href="https://discord.com"
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 aria-label="BETTs on Discord"
                 className="w-10 h-10 sm:w-11 sm:h-11 rounded-full bg-white text-[#111827] shadow-lg flex items-center justify-center hover:scale-105 active:scale-95 transition"
               >

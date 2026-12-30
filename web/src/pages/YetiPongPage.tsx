@@ -205,22 +205,22 @@ export function YetiPongPage() {
   useEffect(() => {
     if (stage !== 'live') return
     const timer = setInterval(() => {
-      setClockSec((prev) => {
-        if (prev <= 1) {
-          const other: 'me' | 'opp' = turn === 'me' ? 'opp' : 'me'
-          settle(
-            other,
-            `${turn === 'me' ? user.handle : 'tunde.betts.sui'} timed out (10s clock). ${
-              other === 'me' ? user.handle : 'tunde.betts.sui'
-            } wins $${netWin.toFixed(2)}.`
-          )
-          return 0
-        }
-        return prev - 1
-      })
+      setClockSec((prev) => (prev <= 1 ? 0 : prev - 1))
     }, 1000)
     return () => clearInterval(timer)
-  }, [stage, turn])
+  }, [stage])
+
+  // Pure effect for timeout settlement (Closes FE-06 StrictMode double-credit)
+  useEffect(() => {
+    if (stage !== 'live' || clockSec > 0) return
+    const other: 'me' | 'opp' = turn === 'me' ? 'opp' : 'me'
+    settle(
+      other,
+      `${turn === 'me' ? user.handle : 'tunde.betts.sui'} timed out (10s clock). ${
+        other === 'me' ? user.handle : 'tunde.betts.sui'
+      } wins $${netWin.toFixed(2)}.`
+    )
+  }, [stage, clockSec])
 
   useEffect(() => {
     if (stage !== 'live' || turn !== 'opp') return

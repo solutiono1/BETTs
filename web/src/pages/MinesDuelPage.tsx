@@ -162,17 +162,16 @@ export function MinesDuelPage() {
   useEffect(() => {
     if (stage !== 'live') return
     const timer = setInterval(() => {
-      setClockSec((prev) => {
-        if (prev <= 1) {
-          const other: 'me' | 'opp' = turn === 'me' ? 'opp' : 'me'
-          finish(other, `10s turn timer expired. ${other === 'me' ? user.handle : 'kemi.betts.sui'} wins $${netWin.toFixed(2)}.`)
-          return 0
-        }
-        return prev - 1
-      })
+      setClockSec((prev) => (prev <= 1 ? 0 : prev - 1))
     }, 1000)
     return () => clearInterval(timer)
-  }, [stage, turn])
+  }, [stage])
+
+  useEffect(() => {
+    if (stage !== 'live' || clockSec > 0) return
+    const other: 'me' | 'opp' = turn === 'me' ? 'opp' : 'me'
+    finish(other, `10s turn timer expired. ${other === 'me' ? user.handle : 'kemi.betts.sui'} wins $${netWin.toFixed(2)}.`)
+  }, [stage, clockSec])
 
   useEffect(() => {
     if (stage !== 'live' || turn !== 'opp') return

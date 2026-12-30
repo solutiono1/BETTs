@@ -45,6 +45,7 @@ export function RoomDetailPage() {
   const [evidenceInput, setEvidenceInput] = useState('')
   const [disputeInput, setDisputeInput] = useState('')
   const [nautilusLoading, setNautilusLoading] = useState(false)
+  const [nautilusError, setNautilusError] = useState<string | null>(null)
   const [nautilusProof, setNautilusProof] = useState<{
     observedValue: string
     enclavePubKeyHex: string
@@ -54,9 +55,10 @@ export function RoomDetailPage() {
     sourceUrl: string
   } | null>(null)
 
-  const handleNautilusAttest = async (outcome: 'YES' | 'NO') => {
+  const handleNautilusAttest = async () => {
     if (!room) return
     setNautilusLoading(true)
+    setNautilusError(null)
     try {
       const res = await fetch(`${API_BASE}/api/nautilus/attest`, {
         method: 'POST',
@@ -66,29 +68,30 @@ export function RoomDetailPage() {
           question: room.question,
           category: room.category,
           sourceUrl: room.resolutionSource,
-          proposedOutcome: outcome,
         }),
       })
-      if (res.ok) {
-        const data = (await res.json()) as {
-          attestation?: {
-            observedValue: string
-            enclavePubKeyHex: string
-            pcr0Hash: string
-            signatureHex: string
-            signatureVerified: boolean
-            sourceUrl: string
-          }
-        }
-        if (data.attestation) {
-          setNautilusProof(data.attestation)
-          setEvidenceInput(
-            `[Sui Nautilus TEE Verified] ${data.attestation.observedValue} | Sig: ${data.attestation.signatureHex.slice(0, 22)}...`
-          )
+      const data = (await res.json()) as {
+        ok?: boolean
+        error?: string
+        attestation?: {
+          observedValue: string
+          enclavePubKeyHex: string
+          pcr0Hash: string
+          signatureHex: string
+          signatureVerified: boolean
+          sourceUrl: string
         }
       }
+      if (res.ok && data.attestation) {
+        setNautilusProof(data.attestation)
+        setEvidenceInput(
+          `[Sui Nautilus TEE Verified] ${data.attestation.observedValue} | Sig: ${data.attestation.signatureHex.slice(0, 22)}...`
+        )
+      } else {
+        setNautilusError(data.error || 'Oracle failed closed: no verified automated feed for this room.')
+      }
     } catch {
-      // ignore offline
+      setNautilusError('Oracle endpoint offline.')
     } finally {
       setNautilusLoading(false)
     }
@@ -315,12 +318,17 @@ export function RoomDetailPage() {
                         <button
                           type="button"
                           disabled={nautilusLoading}
-                          onClick={() => void handleNautilusAttest('YES')}
+                          onClick={() => void handleNautilusAttest()}
                           className="text-[11px] font-semibold bg-[#2d4363] text-white px-3 py-1 rounded-lg hover:opacity-90 cursor-pointer disabled:opacity-60"
                         >
                           {nautilusLoading ? 'Attesting Enclave...' : 'Fetch & Sign TEE Proof'}
                         </button>
                       </div>
+                      {nautilusError && (
+                        <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-2">
+                          {nautilusError}
+                        </div>
+                      )}
                       {nautilusProof ? (
                         <div className="text-[11px] space-y-1 font-mono bg-white border border-emerald-200 rounded-lg p-2.5 text-[#111827]">
                           <div className="font-sans font-bold text-emerald-700">

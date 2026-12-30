@@ -67,10 +67,7 @@ export async function publishRulesToWalrus(rulesObj: Record<string, unknown>): P
 }
 
 export function randomTxDigest(prefix = '0x'): string {
-  const chars = '0123456789abcdef'
-  let out = prefix
-  for (let i = 0; i < 40; i++) {
-    out += chars[Math.floor(Math.random() * chars.length)]
-  }
-  return out
+  const bytes = new Uint8Array(20)
+  crypto.getRandomValues(bytes)
+  return prefix + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
 }
