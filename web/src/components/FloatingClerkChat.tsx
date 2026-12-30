@@ -109,7 +109,12 @@ export function FloatingClerkChat() {
         .filter((r) => !r.isPrivate)
         .map((r) => ({ id: r.id, question: r.question, category: r.category, inviteCode: r.inviteCode }))
 
-      const serverRes = await callClerkDraftApi(text, canonical)
+      const remainingCap = Math.max(0, user.limits.dailyStakeCapUsdc - user.limits.stakedTodayUsdc)
+      const serverRes = await callClerkDraftApi(text, canonical, {
+        handle: user.handle,
+        balanceUsdc: user.testnetUsdcBalance,
+        remainingDailyCapUsdc: remainingCap,
+      })
       if (serverRes?.blocked && serverRes.safetyFlags?.length) {
         setClerkMsgs((prev) => [
           ...prev,
@@ -130,12 +135,21 @@ export function FloatingClerkChat() {
           ? { ...baseDraft, ...(serverRes.llmDraft as Partial<AIDraftResult>) }
           : baseDraft
 
+      const capWarnings: string[] = []
+      if (mergedDraft.suggestedStakeUsdc > user.testnetUsdcBalance) {
+        capWarnings.push(`Warning: $${mergedDraft.suggestedStakeUsdc} exceeds your $${user.testnetUsdcBalance.toFixed(2)} balance.`)
+      }
+      if (mergedDraft.suggestedStakeUsdc > remainingCap) {
+        capWarnings.push(`Warning: exceeds your $${remainingCap.toFixed(2)} remaining daily cap.`)
+      }
+      const warnSuffix = capWarnings.length ? ` · ${capWarnings.join(' ')}` : ''
+
       setClerkMsgs((prev) => [
         ...prev,
         {
           id: `b-${Date.now() + 1}`,
           role: 'bot',
-          text: `Drafted${serverRes?.usedLLM ? ' (Live LLM)' : ''}: "${mergedDraft.question}" · $${mergedDraft.suggestedStakeUsdc} USDC · ${mergedDraft.resolutionTier}. Void: ${mergedDraft.voidRules}`,
+          text: `Drafted${serverRes?.usedLLM ? ' (Live LLM)' : ''}: "${mergedDraft.question}" · $${mergedDraft.suggestedStakeUsdc} USDC · ${mergedDraft.resolutionTier}. Void: ${mergedDraft.voidRules}${warnSuffix}`,
           draft: mergedDraft,
           duplicate: serverRes?.duplicateMatch ?? null,
           usedLLM: Boolean(serverRes?.usedLLM),

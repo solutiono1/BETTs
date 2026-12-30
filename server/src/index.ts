@@ -316,7 +316,18 @@ app.post('/api/clerk/draft', rateLimit(20, 'clerk'), async (req, res) => {
   }
 
   const duplicateMatch = findCanonicalDuplicate(rawIntent, canonicalCatalog)
-  const llmDraft = await draftWithOptionalLLM(rawIntent)
+  const rawCtx = req.body?.userContext
+  const userCtx =
+    rawCtx && typeof rawCtx === 'object'
+      ? {
+          handle: typeof rawCtx.handle === 'string' ? rawCtx.handle.slice(0, 40) : undefined,
+          balanceUsdc: Number.isFinite(Number(rawCtx.balanceUsdc)) ? Number(rawCtx.balanceUsdc) : undefined,
+          remainingDailyCapUsdc: Number.isFinite(Number(rawCtx.remainingDailyCapUsdc))
+            ? Number(rawCtx.remainingDailyCapUsdc)
+            : undefined,
+        }
+      : undefined
+  const llmDraft = await draftWithOptionalLLM(rawIntent, userCtx)
 
   res.json({
     ok: true,
