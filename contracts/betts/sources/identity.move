@@ -1,6 +1,6 @@
-/// BETTs — Permanent One-Time SuiNS Subname Registry (.betts.sui)
-/// Enforces: each account can claim only ONE unique handle; once claimed,
-/// it is locked forever and can never be changed or reused by another account.
+/// BETTs — Permanent One-Time SuiNS Subname Registry (.betts.sui) (Hardened v2)
+/// Closes BETTS-13: enforces strict lowercase ASCII `a-z`, `0-9`, and interior `-`
+/// so handles are 100% SuiNS-compatible and immune to case/Unicode homoglyph spoofing.
 module betts::identity {
     use std::string::{Self, String};
     use sui::event;
@@ -10,10 +10,11 @@ module betts::identity {
     const EHandleTooLong: u64 = 2;
     const EAlreadyHasHandle: u64 = 3;
     const EHandleAlreadyClaimed: u64 = 4;
+    const EInvalidHandleChar: u64 = 5;
 
     public struct IdentityRegistry has key {
         id: UID,
-        /// lowercase handle -> owner address (prevents reuse forever)
+        /// lowercase ASCII handle -> owner address (prevents reuse forever)
         handle_to_owner: Table<String, address>,
         /// owner address -> permanent handle (prevents changing handle)
         owner_to_handle: Table<address, String>,
@@ -34,15 +35,26 @@ module betts::identity {
         });
     }
 
-    /// Permanently claim a unique `.betts.sui` handle prefix (3–20 chars).
+    /// Permanently claim a unique lowercase ASCII `.betts.sui` handle prefix (3–20 chars).
     public fun claim_permanent_handle(
         registry: &mut IdentityRegistry,
         handle: String,
         ctx: &mut TxContext,
     ) {
-        let len = string::length(&handle);
+        let bytes = string::as_bytes(&handle);
+        let len = vector::length(bytes);
         assert!(len >= 3, EHandleTooShort);
         assert!(len <= 20, EHandleTooLong);
+
+        let mut i = 0;
+        while (i < len) {
+            let b = *vector::borrow(bytes, i);
+            let is_lower = b >= 97 && b <= 122; // a-z
+            let is_digit = b >= 48 && b <= 57;  // 0-9
+            let is_interior_hyphen = b == 45 && i > 0 && i + 1 < len; // '-' not at start/end
+            assert!(is_lower || is_digit || is_interior_hyphen, EInvalidHandleChar);
+            i = i + 1;
+        };
 
         let sender = ctx.sender();
         assert!(!table::contains(&registry.owner_to_handle, sender), EAlreadyHasHandle);

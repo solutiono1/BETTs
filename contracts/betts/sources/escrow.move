@@ -27,6 +27,11 @@ module betts::escrow {
     const SPLIT_CASHBACK_PCT: u64 = 20;
     const BPS_DENOMINATOR: u64 = 10_000;
 
+    // ===== Safety Bounds =====
+    const MIN_DISPUTE_WINDOW_MS: u64 = 60_000;          // 1 min minimum (prevents 0-window bypass)
+    const MAX_DISPUTE_WINDOW_MS: u64 = 604_800_000;     // 7 days maximum (prevents u64 overflow)
+    const RESOLUTION_GRACE_MS: u64 = 172_800_000;       // 48h grace before permissionless expired void
+
     // ===== Error Codes =====
     const EInvalidSide: u64 = 1;
     const EInvalidRake: u64 = 2;
@@ -42,6 +47,9 @@ module betts::escrow {
     const EAlreadyClaimed: u64 = 12;
     const ENothingToClaim: u64 = 13;
     const EOneSidedRoomMustVoid: u64 = 14;
+    const EInvalidDisputeWindow: u64 = 15;
+    const EDeadlineNotReached: u64 = 16;
+    const EGracePeriodNotElapsed: u64 = 17;
 
     // ===== Capabilities & Config =====
     public struct AdminCap has key, store {
@@ -162,6 +170,22 @@ module betts::escrow {
         });
     }
 
+    // ===== Admin Config Management (Closes BETTS-16) =====
+    public fun update_platform_config(
+        _admin: &AdminCap,
+        config: &mut PlatformConfig,
+        new_public_rake_bps: u64,
+        new_private_rake_bps: u64,
+        new_max_single_stake: u64,
+        new_treasury: address,
+    ) {
+        assert!(new_public_rake_bps <= 250 && new_private_rake_bps <= 250, EInvalidRake);
+        config.default_public_rake_bps = new_public_rake_bps;
+        config.default_private_rake_bps = new_private_rake_bps;
+        config.max_single_stake = new_max_single_stake;
+        config.treasury_address = new_treasury;
+    }
+
     // ===== Create Prediction Room =====
     public fun create_room<T>(
         config: &PlatformConfig,
@@ -176,6 +200,11 @@ module betts::escrow {
         min_stake: u64,
         ctx: &mut TxContext,
     ) {
+        assert!(min_stake > 0, EStakeBelowMin);
+        assert!(
+            dispute_window_ms >= MIN_DISPUTE_WINDOW_MS && dispute_window_ms <= MAX_DISPUTE_WINDOW_MS,
+            EInvalidDisputeWindow
+        );
         let rake_bps = if (is_private) {
             config.default_private_rake_bps
         } else {
@@ -245,9 +274,17 @@ module betts::escrow {
 
         let amount = coin::value(&payment);
         assert!(amount >= room.min_stake, EStakeBelowMin);
-        assert!(amount <= config.max_single_stake, EStakeAboveResponsibleCap);
 
         let player = ctx.sender();
+        // Enforce cumulative per-player responsible-play cap across both sides (Closes BETTS-12)
+        let prev_yes = if (table::contains(&room.yes_stakes, player)) {
+            *table::borrow(&room.yes_stakes, player)
+        } else { 0 };
+        let prev_no = if (table::contains(&room.no_stakes, player)) {
+            *table::borrow(&room.no_stakes, player)
+        } else { 0 };
+        assert!(prev_yes + prev_no + amount <= config.max_single_stake, EStakeAboveResponsibleCap);
+
         let coin_balance = coin::into_balance(payment);
 
         if (side == SIDE_YES) {
@@ -294,6 +331,7 @@ module betts::escrow {
         assert!(room.yes_total > 0 && room.no_total > 0, EOneSidedRoomMustVoid);
 
         let now = clock::timestamp_ms(clock);
+        assert!(now >= room.deadline_ms, EDeadlineNotReached);
         room.status = STATUS_PROPOSED;
         room.proposed_outcome = outcome;
         room.proposed_at_ms = now;
@@ -322,7 +360,7 @@ module betts::escrow {
         assert!(is_staker, ENotParticipant);
 
         let now = clock::timestamp_ms(clock);
-        assert!(now <= room.proposed_at_ms + room.dispute_window_ms, EDisputeWindowClosed);
+        assert!(now < room.proposed_at_ms + room.dispute_window_ms, EDisputeWindowClosed);
 
         room.status = STATUS_DISPUTED;
         room.dispute_reason_blob_id = dispute_reason_blob_id;
@@ -367,13 +405,45 @@ module betts::escrow {
     }
 
     // ===== Void Room (0% Rake, 100% Refund) =====
+    // Restricted to STATUS_OPEN (before proposal) to eliminate free-option voiding (Closes BETTS-06).
     public fun void_room<T>(
         room: &mut PredictionRoom<T>,
         ctx: &mut TxContext,
     ) {
-        assert!(room.status == STATUS_OPEN || room.status == STATUS_PROPOSED, EInvalidStatus);
+        assert!(room.status == STATUS_OPEN, EInvalidStatus);
         assert!(ctx.sender() == room.resolver || ctx.sender() == room.creator, EUnauthorizedResolver);
         void_internal(room);
+    }
+
+    /// Permissionless timeout void: anyone can void an expired one-sided room immediately after
+    /// deadline, OR an abandoned open room after RESOLUTION_GRACE_MS (Closes BETTS-06 lockup).
+    public fun void_expired_room<T>(
+        room: &mut PredictionRoom<T>,
+        clock: &Clock,
+    ) {
+        assert!(room.status == STATUS_OPEN, EInvalidStatus);
+        let now = clock::timestamp_ms(clock);
+        let one_sided = room.yes_total == 0 || room.no_total == 0;
+        if (one_sided) {
+            assert!(now >= room.deadline_ms, EDeadlineNotReached);
+        } else {
+            assert!(now >= room.deadline_ms + RESOLUTION_GRACE_MS, EGracePeriodNotElapsed);
+        };
+        void_internal(room);
+    }
+
+    /// Withdraws accrued cashback_pool to the cashback/incentives treasury (Closes BETTS-04 lockup).
+    public fun withdraw_cashback_pool<T>(
+        _admin: &AdminCap,
+        config: &PlatformConfig,
+        room: &mut PredictionRoom<T>,
+        ctx: &mut TxContext,
+    ) {
+        assert!(room.status == STATUS_SETTLED, EInvalidStatus);
+        let avail = balance::value(&room.cashback_pool);
+        assert!(avail > 0, ENothingToClaim);
+        let cb = balance::withdraw_all(&mut room.cashback_pool);
+        transfer::public_transfer(coin::from_balance(cb, ctx), config.treasury_address);
     }
 
     // ===== Claim Payout or Void Refund =====
@@ -441,11 +511,12 @@ module betts::escrow {
         balance::join(&mut room.yes_pool, no_bal);
 
         let total_pot = balance::value(&room.yes_pool);
-        let rake_total = (total_pot * room.rake_bps) / BPS_DENOMINATOR;
+        // u128 intermediate math eliminates u64 overflow on high-decimal tokens (Closes BETTS-11)
+        let rake_total = (((total_pot as u128) * (room.rake_bps as u128)) / (BPS_DENOMINATOR as u128)) as u64;
 
-        let platform_share = (rake_total * SPLIT_PLATFORM_PCT) / 100;
-        let creator_share = (rake_total * SPLIT_CREATOR_PCT) / 100;
-        let cashback_share = (rake_total * SPLIT_CASHBACK_PCT) / 100;
+        let platform_share = (((rake_total as u128) * (SPLIT_PLATFORM_PCT as u128)) / 100u128) as u64;
+        let creator_share = (((rake_total as u128) * (SPLIT_CREATOR_PCT as u128)) / 100u128) as u64;
+        let cashback_share = (((rake_total as u128) * (SPLIT_CASHBACK_PCT as u128)) / 100u128) as u64;
         let dispute_reserve = rake_total - platform_share - creator_share - cashback_share;
 
         if (platform_share + dispute_reserve > 0) {

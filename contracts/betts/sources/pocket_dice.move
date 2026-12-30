@@ -1,7 +1,6 @@
-/// BETTs — PvP Pocket Dice (0% Fee, 2–10 Players, Commit-Reveal + sui::random)
-/// Pure player-vs-player table: equal buy-in locked in shared Move object,
-/// hidden picks (2–12) committed via blake2b256(pick || salt), rolled with
-/// Sui native randomness, exact or closest pick(s) split 100% of the pot.
+/// BETTs — PvP Pocket Dice (0% Fee, 2–10 Players, Hardened v2)
+/// Closes BETTS-07 (0-reveal refund & cancel_table), BETTS-08 (creator auth on start_reveal),
+/// and BETTS-15 (buy_in > 0, 32-byte commitment, reveal_deadline_ms, duplicate-reveal guards).
 module betts::pocket_dice {
     use sui::balance::{Self, Balance};
     use sui::clock::{Self, Clock};
@@ -14,6 +13,7 @@ module betts::pocket_dice {
     const STAGE_COMMIT: u8 = 0;
     const STAGE_REVEAL: u8 = 1;
     const STAGE_SETTLED: u8 = 2;
+    const STAGE_CANCELLED: u8 = 3;
 
     const EWrongStage: u64 = 1;
     const ETableFull: u64 = 2;
@@ -23,6 +23,12 @@ module betts::pocket_dice {
     const EInvalidPick: u64 = 6;
     const ECommitMismatch: u64 = 7;
     const ERevealWindowNotOver: u64 = 8;
+    const ENotCreator: u64 = 9;
+    const EZeroBuyIn: u64 = 10;
+    const EInvalidCommitLength: u64 = 11;
+    const ENotParticipant: u64 = 12;
+    const EAlreadyRevealed: u64 = 13;
+    const ERevealWindowExpired: u64 = 14;
 
     public struct DiceTable<phantom T> has key {
         id: UID,
@@ -63,6 +69,7 @@ module betts::pocket_dice {
         max_players: u64,
         ctx: &mut TxContext,
     ) {
+        assert!(buy_in > 0, EZeroBuyIn);
         let clamped_max = if (max_players < 2) { 2 } else if (max_players > 10) { 10 } else { max_players };
         let tbl = DiceTable<T> {
             id: object::new(ctx),
@@ -91,7 +98,7 @@ module betts::pocket_dice {
         transfer::share_object(tbl);
     }
 
-    /// Join table by locking exact equal buy-in + blake2b256(pick_byte || salt).
+    /// Join table by locking exact equal buy-in + 32-byte blake2b256(pick_byte || salt).
     public fun commit_pick<T>(
         tbl: &mut DiceTable<T>,
         commitment: vector<u8>,
@@ -100,6 +107,7 @@ module betts::pocket_dice {
         ctx: &mut TxContext,
     ) {
         assert!(tbl.stage == STAGE_COMMIT, EWrongStage);
+        assert!(vector::length(&commitment) == 32, EInvalidCommitLength);
         assert!(vector::length(&tbl.players) < tbl.max_players, ETableFull);
         assert!(coin::value(&payment) == tbl.buy_in, EWrongBuyIn);
 
@@ -110,32 +118,59 @@ module betts::pocket_dice {
         vector::push_back(&mut tbl.players, player);
         table::add(&mut tbl.commitments, player, commitment);
 
-        // Auto-open reveal stage with 60s timeout once full
         if (vector::length(&tbl.players) == tbl.max_players) {
             tbl.stage = STAGE_REVEAL;
             tbl.reveal_deadline_ms = clock::timestamp_ms(clock) + 60_000;
         };
     }
 
-    /// Creator can lock early once >=2 players committed, starting 60s reveal timer.
-    public fun start_reveal<T>(tbl: &mut DiceTable<T>, clock: &Clock) {
+    /// Creator can cancel an unfilled table during STAGE_COMMIT and refund 100% of stakes (Closes BETTS-07).
+    public fun cancel_table<T>(
+        tbl: &mut DiceTable<T>,
+        ctx: &mut TxContext,
+    ) {
         assert!(tbl.stage == STAGE_COMMIT, EWrongStage);
+        assert!(ctx.sender() == tbl.creator, ENotCreator);
+        tbl.stage = STAGE_CANCELLED;
+
+        let n = vector::length(&tbl.players);
+        let mut i = 0;
+        while (i < n) {
+            let p = *vector::borrow(&tbl.players, i);
+            let refund = if (i == n - 1) {
+                balance::withdraw_all(&mut tbl.pot)
+            } else {
+                balance::split(&mut tbl.pot, tbl.buy_in)
+            };
+            transfer::public_transfer(coin::from_balance(refund, ctx), p);
+            i = i + 1;
+        };
+    }
+
+    /// Creator locks early once >=2 players committed, starting 60s reveal timer (Closes BETTS-08).
+    public fun start_reveal<T>(tbl: &mut DiceTable<T>, clock: &Clock, ctx: &TxContext) {
+        assert!(tbl.stage == STAGE_COMMIT, EWrongStage);
+        assert!(ctx.sender() == tbl.creator, ENotCreator);
         assert!(vector::length(&tbl.players) >= 2, ENotEnoughPlayers);
         tbl.stage = STAGE_REVEAL;
         tbl.reveal_deadline_ms = clock::timestamp_ms(clock) + 60_000;
     }
 
-    /// Reveal pick (2..12) + salt; verifies hash matches committed digest.
+    /// Reveal pick (2..12) + salt before deadline; verifies hash matches committed digest.
     public fun reveal_pick<T>(
         tbl: &mut DiceTable<T>,
         pick: u8,
         salt: vector<u8>,
+        clock: &Clock,
         ctx: &mut TxContext,
     ) {
         assert!(tbl.stage == STAGE_REVEAL, EWrongStage);
+        assert!(clock::timestamp_ms(clock) <= tbl.reveal_deadline_ms, ERevealWindowExpired);
         assert!(pick >= 2 && pick <= 12, EInvalidPick);
 
         let player = ctx.sender();
+        assert!(table::contains(&tbl.commitments, player), ENotParticipant);
+        assert!(!table::contains(&tbl.revealed_picks, player), EAlreadyRevealed);
         let expected = *table::borrow(&tbl.commitments, player);
 
         let mut payload = vector[pick];
@@ -143,14 +178,12 @@ module betts::pocket_dice {
         let computed = hash::blake2b256(&payload);
         assert!(computed == expected, ECommitMismatch);
 
-        if (!table::contains(&tbl.revealed_picks, player)) {
-            table::add(&mut tbl.revealed_picks, player, pick);
-            tbl.revealed_count = tbl.revealed_count + 1;
-        };
+        table::add(&mut tbl.revealed_picks, player, pick);
+        tbl.revealed_count = tbl.revealed_count + 1;
     }
 
     /// Roll 2d6 using Sui native randomness & auto-pay winners (0% fee).
-    /// Callable once all players revealed OR after 60s anti-griefing reveal timeout.
+    /// Refunds all players 100% if 0 players revealed after timeout (Closes BETTS-07).
     entry fun roll_and_settle<T>(
         tbl: &mut DiceTable<T>,
         rnd: &Random,
@@ -172,8 +205,34 @@ module betts::pocket_dice {
         tbl.roll_sum = sum;
         tbl.stage = STAGE_SETTLED;
 
-        // Find minimum distance among players who honestly revealed
         let n = vector::length(&tbl.players);
+        let total_pot = balance::value(&tbl.pot);
+
+        // If nobody revealed before timeout, refund every player 100% (prevents permanent lockup)
+        if (tbl.revealed_count == 0) {
+            let mut p_idx = 0;
+            while (p_idx < n) {
+                let p = *vector::borrow(&tbl.players, p_idx);
+                let refund = if (p_idx == n - 1) {
+                    balance::withdraw_all(&mut tbl.pot)
+                } else {
+                    balance::split(&mut tbl.pot, tbl.buy_in)
+                };
+                transfer::public_transfer(coin::from_balance(refund, ctx), p);
+                p_idx = p_idx + 1;
+            };
+            event::emit(DiceSettledEvent {
+                table_id: object::id(tbl),
+                die1: d1,
+                die2: d2,
+                roll_sum: sum,
+                total_pot,
+                winner_count: 0,
+                payout_each: tbl.buy_in,
+            });
+            return
+        };
+
         let mut min_diff: u8 = 255;
         let mut i = 0;
         while (i < n) {
@@ -186,7 +245,6 @@ module betts::pocket_dice {
             i = i + 1;
         };
 
-        // Collect winners & split 100% of pot (0% rake)
         let mut winners = vector<address>[];
         i = 0;
         while (i < n) {
@@ -201,9 +259,8 @@ module betts::pocket_dice {
             i = i + 1;
         };
 
-        let total_pot = balance::value(&tbl.pot);
         let win_count = vector::length(&winners);
-        let payout_each = if (win_count > 0) { total_pot / win_count } else { 0 };
+        let payout_each = total_pot / win_count;
 
         let mut w = 0;
         while (w < win_count) {
