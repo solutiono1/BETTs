@@ -97,14 +97,27 @@ export function findCanonicalDuplicate(
   return best
 }
 
-export async function draftWithOptionalLLM(rawIntent: string): Promise<Record<string, unknown> | null> {
+export interface ClerkUserContext {
+  handle?: string
+  balanceUsdc?: number
+  remainingDailyCapUsdc?: number
+}
+
+export async function draftWithOptionalLLM(
+  rawIntent: string,
+  userCtx?: ClerkUserContext,
+): Promise<Record<string, unknown> | null> {
   const apiKey = process.env.OPENROUTER_API_KEY || process.env.OPENAI_API_KEY
   if (!apiKey) return null
 
   const endpoint = process.env.OPENROUTER_API_KEY
     ? 'https://openrouter.ai/api/v1/chat/completions'
-    : 'https://api.openai.com/v1/chat/completions'
-  const model = process.env.OPENROUTER_API_KEY ? 'openai/gpt-4o-mini' : 'gpt-4o-mini'
+    : 'https://api.openai.com/api/v1/chat/completions'
+  const model = process.env.LLM_MODEL || (process.env.OPENROUTER_API_KEY ? 'openai/gpt-4o-mini' : 'gpt-4o-mini')
+
+  const ctxLine = userCtx?.handle
+    ? ` Signed-in user: ${userCtx.handle}, available Testnet USDC balance: $${Number(userCtx.balanceUsdc ?? 0).toFixed(2)}, remaining daily Responsible Play cap: $${Number(userCtx.remainingDailyCapUsdc ?? 100).toFixed(2)}. If suggestedStakeUsdc exceeds their balance or remaining daily cap, include a clear warning in ambiguityWarnings.`
+    : ''
 
   try {
     const controller = new AbortController()
@@ -122,7 +135,8 @@ export async function draftWithOptionalLLM(rawIntent: string): Promise<Record<st
           {
             role: 'system',
             content:
-              'You are BETTs AI Room Clerk. Convert messy friend bet banter into a strict JSON object with keys: question, category (one of: Friend Rooms, Sports, Crypto, Sui, $LOFI, Mentions, Attention, Accountability), suggestedStakeUsdc (number), suggestedOddsLabel, resolutionTier (Objective Oracle / API | Mutual Friend Agreement | Named Group Resolver | Evidence + 24h Dispute Window), resolutionSource, voidRules, ambiguityWarnings (string[]). Never act as sole judge on subjective bets.',
+              'You are BETTs AI Room Clerk. Convert messy friend bet banter into a strict JSON object with keys: question, category (one of: Friend Rooms, Sports, Crypto, Sui, $LOFI, Mentions, Attention, Accountability), suggestedStakeUsdc (number), suggestedOddsLabel, resolutionTier (Objective Oracle / API | Mutual Friend Agreement | Named Group Resolver | Evidence + 24h Dispute Window), resolutionSource, voidRules, ambiguityWarnings (string[]). Never act as sole judge on subjective bets.' +
+              ctxLine,
           },
           { role: 'user', content: rawIntent.slice(0, 500) },
         ],

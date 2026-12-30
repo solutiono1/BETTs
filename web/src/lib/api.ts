@@ -36,14 +36,15 @@ export interface ClerkApiResponse {
 export async function callClerkDraftApi(
   intent: string,
   canonicalRooms: Array<{ id: string; question: string; category: string; inviteCode: string }>,
+  userContext?: { handle: string; balanceUsdc: number; remainingDailyCapUsdc: number },
 ): Promise<ClerkApiResponse | null> {
   try {
     const controller = new AbortController()
-    const timer = setTimeout(() => controller.abort(), 6000)
+    const timer = setTimeout(() => controller.abort(), 9000)
     const res = await fetch(`${API_BASE}/api/clerk/draft`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ intent, canonicalRooms }),
+      body: JSON.stringify({ intent, canonicalRooms, userContext }),
       signal: controller.signal,
     })
     clearTimeout(timer)

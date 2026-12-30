@@ -30,6 +30,10 @@ export function CreateRoomPage() {
   const handleDraft = async (input?: string) => {
     const source = input ?? banter
     if (!source.trim()) return
+    if (!user.connected) {
+      openAuthModal('signup')
+      return
+    }
     setBanter(source)
     setSafetyFlags([])
     setDuplicateMatch(null)
@@ -39,7 +43,12 @@ export function CreateRoomPage() {
       .filter((r) => !r.isPrivate)
       .map((r) => ({ id: r.id, question: r.question, category: r.category, inviteCode: r.inviteCode }))
 
-    const serverRes = await callClerkDraftApi(source, canonical)
+    const remainingCap = Math.max(0, user.limits.dailyStakeCapUsdc - user.limits.stakedTodayUsdc)
+    const serverRes = await callClerkDraftApi(source, canonical, {
+      handle: user.handle,
+      balanceUsdc: user.testnetUsdcBalance,
+      remainingDailyCapUsdc: remainingCap,
+    })
     if (serverRes?.blocked && serverRes.safetyFlags?.length) {
       setSafetyFlags(serverRes.safetyFlags)
       setDraft(null)
@@ -50,11 +59,23 @@ export function CreateRoomPage() {
     const baseDraft = draftRoomFromBanter(source)
     if (serverRes?.duplicateMatch) setDuplicateMatch(serverRes.duplicateMatch)
     setUsedLLM(Boolean(serverRes?.usedLLM))
-    if (serverRes?.llmDraft && typeof serverRes.llmDraft.question === 'string') {
-      setDraft({ ...baseDraft, ...(serverRes.llmDraft as Partial<AIDraftResult>) })
-    } else {
-      setDraft(baseDraft)
+    const merged: AIDraftResult =
+      serverRes?.llmDraft && typeof serverRes.llmDraft.question === 'string'
+        ? { ...baseDraft, ...(serverRes.llmDraft as Partial<AIDraftResult>) }
+        : baseDraft
+
+    const extraWarnings = [...(merged.ambiguityWarnings || [])]
+    if (merged.suggestedStakeUsdc > user.testnetUsdcBalance) {
+      extraWarnings.push(
+        `Drafted stake ($${merged.suggestedStakeUsdc}) exceeds your available $${user.testnetUsdcBalance.toFixed(2)} Testnet USDC balance.`
+      )
     }
+    if (merged.suggestedStakeUsdc > remainingCap) {
+      extraWarnings.push(
+        `Drafted stake ($${merged.suggestedStakeUsdc}) exceeds your $${remainingCap.toFixed(2)} remaining daily Responsible Play cap.`
+      )
+    }
+    setDraft({ ...merged, ambiguityWarnings: extraWarnings })
     setDrafting(false)
   }
 
