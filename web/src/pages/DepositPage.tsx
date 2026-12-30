@@ -105,9 +105,9 @@ export function DepositPage() {
         }),
       })
       if (res.ok) {
-        const data = (await res.json()) as { intent?: { intentDepositAddress?: string } }
-        if (data.intent?.intentDepositAddress) {
-          setCctpIntentAddr(data.intent.intentDepositAddress)
+        const data = (await res.json()) as { intent?: { tokenMessengerContract?: string } }
+        if (data.intent?.tokenMessengerContract) {
+          setCctpIntentAddr(data.intent.tokenMessengerContract)
         }
       }
     } catch {
@@ -250,9 +250,9 @@ export function DepositPage() {
               </span>
             </div>
             <div className="flex items-center justify-between text-[#64748b] pt-2 border-t border-[#e8edf3]">
-              <span>Mapped Per-Chain Intent Address</span>
+              <span>Circle TokenMessenger (depositForBurn)</span>
               <span className="font-mono text-[#111827] truncate max-w-[240px]">
-                {cctpIntentAddr || `${rail.addrPrefix}...8f2a`}
+                {cctpIntentAddr || '0x9f3B8679c73C2Fef8b59B4f3444d4e156fb70AA5'}
               </span>
             </div>
             <div className="flex items-center justify-between text-[11px] text-[#64748b]">
@@ -276,18 +276,24 @@ export function DepositPage() {
             </div>
           )}
 
-          <button
-            type="button"
-            disabled={belowMin}
-            onClick={() => {
-              void handleGenerateCctpIntent()
-              handleSimulateConfirm()
-            }}
-            className="w-full btn-wallet py-3.5 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-          >
-            Generate Circle CCTP Intent &amp; Credit Testnet USDC
-            <ArrowRight className="w-4 h-4" />
-          </button>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              disabled={belowMin}
+              onClick={() => void handleGenerateCctpIntent()}
+              className="w-full btn-wallet py-3.5 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              Generate Non-Custodial CCTP Quote
+              <ArrowRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleSimulateConfirm}
+              className="w-full border border-[#2d4363] text-[#2d4363] hover:bg-[#f8fafc] py-3.5 text-xs font-semibold cursor-pointer"
+            >
+              Claim +$100 Testnet Demo Faucet
+            </button>
+          </div>
         </div>
 
         {/* Live Circle Iris Sandbox Attestation Lookup */}

@@ -90,6 +90,12 @@ interface BettsContextValue {
 
 const BettsContext = createContext<BettsContextValue | null>(null)
 
+function generateValidTestnetSuiAddress(): string {
+  const bytes = new Uint8Array(32)
+  crypto.getRandomValues(bytes)
+  return '0x' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 export function BettsProvider({ children }: { children: React.ReactNode }) {
   const [rooms, setRooms] = useState<Room[]>(() => {
     try {
@@ -168,9 +174,29 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
       // ignore if SSE unavailable
     }
 
+    // Multi-tab localStorage balance/state sync (Closes FE-07)
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_USER_KEY && e.newValue) {
+        try {
+          setUser(JSON.parse(e.newValue))
+        } catch {
+          // ignore
+        }
+      }
+      if (e.key === STORAGE_ROOMS_KEY && e.newValue) {
+        try {
+          setRooms(JSON.parse(e.newValue))
+        } catch {
+          // ignore
+        }
+      }
+    }
+    window.addEventListener('storage', onStorage)
+
     return () => {
       active = false
       es?.close()
+      window.removeEventListener('storage', onStorage)
     }
   }, [])
 
@@ -209,13 +235,14 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: `"${clean}.betts.sui" is already claimed by another account.` }
       }
       setClaimedHandles((prev) => [...prev, clean])
+      const validAddr = generateValidTestnetSuiAddress()
       setUser((prev) => ({
         ...prev,
         connected: true,
         authMethod: provider,
         handle: `${clean}.betts.sui`,
         handleClaimed: true,
-        address: '0x1a9f4c8e2b7d...77cc',
+        address: prev.address.startsWith('0x') && prev.address.length === 66 ? prev.address : validAddr,
         sponsoredGasEnabled: true,
       }))
       void claimHandleOnChainApi(clean).then((res) => {
@@ -227,11 +254,12 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
       return { ok: true }
     }
 
+    const validAddr = generateValidTestnetSuiAddress()
     setUser((prev) => ({
       ...prev,
       connected: true,
       authMethod: provider,
-      address: '0x1a9f4c8e2b7d...77cc',
+      address: prev.address.startsWith('0x') && prev.address.length === 66 ? prev.address : validAddr,
       sponsoredGasEnabled: true,
     }))
     setWalletModalOpen(false)
@@ -275,7 +303,7 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
     if (!destination.trim()) {
       return { ok: false, error: 'Enter a valid payout address or SuiNS name.' }
     }
-    if (amount < 1) {
+    if (!Number.isFinite(amount) || amount < 1) {
       return { ok: false, error: 'Minimum withdrawal is $1.00 USDC.' }
     }
     if (amount > user.testnetUsdcBalance) {
@@ -340,17 +368,26 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
   }
 
   const updateResponsibleLimits = (dailyCap: number, selfExcluded: boolean, coolingOffHours?: number) => {
-    setUser((prev) => ({
-      ...prev,
-      limits: {
-        ...prev.limits,
-        dailyStakeCapUsdc: Math.max(5, dailyCap),
-        selfExcluded,
-        coolingOffUntilIso: coolingOffHours
-          ? new Date(Date.now() + coolingOffHours * 3600 * 1000).toISOString()
-          : undefined,
-      },
-    }))
+    setUser((prev) => {
+      const now = Date.now()
+      const activeCoolOff =
+        prev.limits.coolingOffUntilIso && Date.parse(prev.limits.coolingOffUntilIso) > now
+          ? prev.limits.coolingOffUntilIso
+          : undefined
+      // Closes FE-01: preserve active cooling-off & block turning off active self-exclusion immediately
+      const nextCoolingOff = coolingOffHours
+        ? new Date(now + coolingOffHours * 3600 * 1000).toISOString()
+        : activeCoolOff
+      return {
+        ...prev,
+        limits: {
+          ...prev.limits,
+          dailyStakeCapUsdc: Number.isFinite(dailyCap) ? Math.max(5, dailyCap) : prev.limits.dailyStakeCapUsdc,
+          selfExcluded: prev.limits.selfExcluded ? true : selfExcluded,
+          coolingOffUntilIso: nextCoolingOff,
+        },
+      }
+    })
   }
 
   const placeBetInRoom = (roomId: string, side: 'YES' | 'NO', amountUsdc: number) => {
@@ -364,8 +401,22 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
     if (user.limits.coolingOffUntilIso && new Date(user.limits.coolingOffUntilIso) > new Date()) {
       return { ok: false, error: 'Cooling-off timer is active. Staking is paused.' }
     }
-    if (amountUsdc <= 0) {
+    if (!Number.isFinite(amountUsdc) || amountUsdc <= 0) {
       return { ok: false, error: 'Enter a stake amount greater than $0.00.' }
+    }
+    const targetRoom = rooms.find((r) => r.id === roomId)
+    if (!targetRoom) {
+      return { ok: false, error: 'Room not found.' }
+    }
+    if (targetRoom.status !== 'OPEN') {
+      return { ok: false, error: 'This room is no longer accepting stakes.' }
+    }
+    if (amountUsdc < targetRoom.minStakeUsdc) {
+      return { ok: false, error: `Minimum stake for this room is $${targetRoom.minStakeUsdc.toFixed(2)}.` }
+    }
+    const deadlineMs = Date.parse(targetRoom.deadlineIso)
+    if (Number.isFinite(deadlineMs) && Date.now() >= deadlineMs) {
+      return { ok: false, error: 'Room betting deadline has passed.' }
     }
     if (amountUsdc > user.testnetUsdcBalance) {
       return { ok: false, error: 'Insufficient Testnet USDC. Claim free Testnet USDC from the wallet modal.' }
@@ -379,11 +430,10 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
 
     const txDigest = randomTxDigest()
     const stakeId = `st-${Date.now()}`
-    let targetEscrowObjectId = ''
+    const targetEscrowObjectId = targetRoom.escrowObjectId
     setRooms((prev) =>
       prev.map((room) => {
         if (room.id !== roomId) return room
-        targetEscrowObjectId = room.escrowObjectId
         const updated: Room = {
           ...room,
           yesPoolUsdc: room.yesPoolUsdc + (side === 'YES' ? amountUsdc : 0),
@@ -489,7 +539,17 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
       Accountability: 'accountability',
     }
 
-    const stakeAmt = initialSide && initialStake && initialStake > 0 ? initialStake : 0
+    const rawStake = initialSide && initialStake && Number.isFinite(initialStake) && initialStake > 0 ? initialStake : 0
+    const coolingOffActive = Boolean(
+      user.limits.coolingOffUntilIso && Date.parse(user.limits.coolingOffUntilIso) > Date.now()
+    )
+    const canAffordInitial =
+      user.connected &&
+      !user.limits.selfExcluded &&
+      !coolingOffActive &&
+      rawStake <= user.testnetUsdcBalance &&
+      user.limits.stakedTodayUsdc + rawStake <= user.limits.dailyStakeCapUsdc
+    const stakeAmt = canAffordInitial ? rawStake : 0
     const initialTx = stakeAmt > 0 ? randomTxDigest() : ''
 
     const newRoom: Room = {
@@ -585,7 +645,7 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
       openAuthModal('signup')
       return { ok: false, error: 'Sign in first to send a tip.' }
     }
-    if (amountUsdc <= 0 || amountUsdc > user.testnetUsdcBalance) {
+    if (!Number.isFinite(amountUsdc) || amountUsdc <= 0 || amountUsdc > user.testnetUsdcBalance) {
       return { ok: false, error: 'Invalid tip amount or insufficient balance.' }
     }
     setUser((prev) => ({
@@ -711,9 +771,16 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
   ): TrustReceipt | null => {
     const target = rooms.find((r) => r.id === roomId)
     if (!target) return null
+    if (target.status === 'SETTLED' || target.status === 'VOIDED') {
+      return target.receipt ?? null
+    }
 
     const totalPot = target.yesPoolUsdc + target.noPoolUsdc
-    const isVoid = outcome === 'VOID'
+    const winSideEmpty =
+      (outcome === 'YES' && target.yesPoolUsdc <= 0) ||
+      (outcome === 'NO' && target.noPoolUsdc <= 0)
+    const effectiveOutcome: 'YES' | 'NO' | 'VOID' = winSideEmpty ? 'VOID' : outcome
+    const isVoid = effectiveOutcome === 'VOID'
     const rakeUsdc = isVoid ? 0 : Math.round(((totalPot * target.rakeBps) / 10_000) * 100) / 100
     const netDistributableUsdc = Math.round((totalPot - rakeUsdc) * 100) / 100
     const platformShareUsdc = isVoid ? 0 : Math.round(rakeUsdc * 0.5 * 100) / 100
@@ -730,7 +797,7 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
       evidenceWalrusBlobId: target.evidenceWalrusBlobId,
       escrowTxDigest: target.escrowObjectId,
       payoutTxDigest: randomTxDigest(),
-      finalOutcome: outcome,
+      finalOutcome: effectiveOutcome,
       totalPotUsdc: Math.round(totalPot * 100) / 100,
       rakeBps: isVoid ? 0 : target.rakeBps,
       rakeUsdc,
@@ -804,12 +871,15 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
       }
     }
 
+    const userCashbackShare =
+      !isVoid && totalPot > 0 && userTotalStaked > 0
+        ? Math.round((userTotalStaked / totalPot) * receipt.cashbackUsdc * 100) / 100
+        : 0
+
     setUser((prev) => ({
       ...prev,
       testnetUsdcBalance: Math.round((prev.testnetUsdcBalance + userPayout) * 100) / 100,
-      cashbackEarnedUsdc: isVoid
-        ? prev.cashbackEarnedUsdc
-        : Math.round((prev.cashbackEarnedUsdc + receipt.cashbackUsdc) * 100) / 100,
+      cashbackEarnedUsdc: Math.round((prev.cashbackEarnedUsdc + userCashbackShare) * 100) / 100,
       creatorEarningsUsdc:
         !isVoid && target.creatorHandle === prev.handle
           ? Math.round((prev.creatorEarningsUsdc + receipt.creatorRewardUsdc) * 100) / 100
@@ -867,6 +937,7 @@ export function BettsProvider({ children }: { children: React.ReactNode }) {
         finalizeOrArbitrate,
         rematchRoom,
         adjustGameBalance: (deltaUsdc: number, xpGain = 0) => {
+          if (!Number.isFinite(deltaUsdc)) return { ok: false, error: 'Invalid amount.' }
           if (!user.connected) {
             openAuthModal('signup')
             return { ok: false, error: 'Sign in first to play PvP games.' }

@@ -66,10 +66,11 @@ export function checkSafetyPolicy(text: string): string[] {
 
 export function findCanonicalDuplicate(
   query: string,
-  canonicalRooms: Array<{ id: string; question: string; category: string; inviteCode: string }>,
+  canonicalRooms: Array<{ id?: unknown; question?: unknown; category?: unknown; inviteCode?: unknown }>,
 ) {
   const stopWords = new Set(['will', 'the', 'before', 'after', 'this', 'that', 'with', 'from', 'bet', 'me', 'usdc'])
   const tokens = query
+    .slice(0, 500)
     .toLowerCase()
     .replace(/[^a-z0-9\s$]/g, ' ')
     .split(/\s+/)
@@ -78,12 +79,19 @@ export function findCanonicalDuplicate(
   if (tokens.length === 0) return null
 
   let best: { id: string; question: string; category: string; inviteCode: string; score: number } | null = null
-  for (const room of canonicalRooms) {
+  for (const room of canonicalRooms.slice(0, 100)) {
+    if (!room || typeof room.question !== 'string' || typeof room.id !== 'string') continue
     const rLower = room.question.toLowerCase()
     const hits = tokens.filter((t) => rLower.includes(t)).length
     const score = hits / Math.max(2, tokens.length)
     if (hits >= 2 && score >= 0.45 && (!best || score > best.score)) {
-      best = { ...room, score }
+      best = {
+        id: room.id,
+        question: room.question,
+        category: typeof room.category === 'string' ? room.category : 'Custom',
+        inviteCode: typeof room.inviteCode === 'string' ? room.inviteCode : '',
+        score,
+      }
     }
   }
   return best
@@ -99,6 +107,8 @@ export async function draftWithOptionalLLM(rawIntent: string): Promise<Record<st
   const model = process.env.OPENROUTER_API_KEY ? 'openai/gpt-4o-mini' : 'gpt-4o-mini'
 
   try {
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), 8000)
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: {
@@ -114,10 +124,12 @@ export async function draftWithOptionalLLM(rawIntent: string): Promise<Record<st
             content:
               'You are BETTs AI Room Clerk. Convert messy friend bet banter into a strict JSON object with keys: question, category (one of: Friend Rooms, Sports, Crypto, Sui, $LOFI, Mentions, Attention, Accountability), suggestedStakeUsdc (number), suggestedOddsLabel, resolutionTier (Objective Oracle / API | Mutual Friend Agreement | Named Group Resolver | Evidence + 24h Dispute Window), resolutionSource, voidRules, ambiguityWarnings (string[]). Never act as sole judge on subjective bets.',
           },
-          { role: 'user', content: rawIntent },
+          { role: 'user', content: rawIntent.slice(0, 500) },
         ],
       }),
+      signal: controller.signal,
     })
+    clearTimeout(timer)
     if (!res.ok) return null
     const data = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> }
     const content = data?.choices?.[0]?.message?.content

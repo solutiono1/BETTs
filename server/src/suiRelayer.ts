@@ -30,12 +30,19 @@ const client = new SuiGrpcClient({
   baseUrl: SUI_TESTNET_GRPC_URL,
 })
 
+const MAX_SPONSORED_BET_MIST = 1_000_000 // Hard cap: 0.001 SUI per testnet demo tx (Closes B-02)
+const IS_PROD = process.env.NODE_ENV === 'production' || Boolean(process.env.VERCEL)
+
 function loadOrCreateRelayerKeypair(): Ed25519Keypair {
   if (process.env.SUI_RELAYER_SECRET_KEY) {
     return Ed25519Keypair.fromSecretKey(process.env.SUI_RELAYER_SECRET_KEY.trim())
   }
   if (process.env.SUI_RELAYER_MNEMONIC) {
     return Ed25519Keypair.deriveKeypair(process.env.SUI_RELAYER_MNEMONIC.trim())
+  }
+  // Never write plaintext private keys to disk in production/serverless (Closes B-08)
+  if (IS_PROD) {
+    return new Ed25519Keypair()
   }
   fs.mkdirSync(DATA_DIR, { recursive: true })
   if (fs.existsSync(KEY_FILE)) {
@@ -51,20 +58,7 @@ function loadOrCreateRelayerKeypair(): Ed25519Keypair {
       // regenerate if corrupt
     }
   }
-  const kp = new Ed25519Keypair()
-  fs.writeFileSync(
-    KEY_FILE,
-    JSON.stringify(
-      {
-        address: kp.toSuiAddress(),
-        secretKey: kp.getSecretKey(),
-        createdAt: new Date().toISOString(),
-      },
-      null,
-      2
-    )
-  )
-  return kp
+  return new Ed25519Keypair()
 }
 
 const relayerKeypair = loadOrCreateRelayerKeypair()
@@ -90,7 +84,7 @@ export async function ensureRelayerFunded(): Promise<{ funded: boolean; balanceM
   return {
     funded: false,
     balanceMist: bal.toString(),
-    error: `Relayer ${relayerAddress} needs Testnet SUI gas (fund via https://faucet.sui.io or set SUI_RELAYER_MNEMONIC).`,
+    error: 'Testnet gas sponsor is currently low on SUI.',
   }
 }
 
@@ -166,10 +160,10 @@ export async function claimHandleOnChain(handlePrefix: string): Promise<{
       userAddress,
       explorerUrl: `https://suiscan.xyz/testnet/tx/${digest}`,
     }
-  } catch (err) {
+  } catch {
     return {
       onChain: false,
-      error: err instanceof Error ? err.message : String(err),
+      error: 'Unable to execute sponsored handle claim on Sui Testnet.',
     }
   }
 }
@@ -258,10 +252,10 @@ export async function createRoomOnChain(params: {
         ? `https://suiscan.xyz/testnet/object/${roomObjectId}`
         : undefined,
     }
-  } catch (err) {
+  } catch {
     return {
       onChain: false,
-      error: err instanceof Error ? err.message : String(err),
+      error: 'Unable to execute sponsored handle claim on Sui Testnet.',
     }
   }
 }
@@ -285,7 +279,9 @@ export async function placeBetOnChain(params: {
   }
 
   try {
-    const amountMist = params.amountMist ?? 1_000_000 // 0.001 SUI micro-escrow representing testnet USDC
+    // Hard-cap amountMist to 0.001 SUI so relayer gas can never be drained (Closes B-02)
+    const requested = Number(params.amountMist ?? MAX_SPONSORED_BET_MIST)
+    const amountMist = Math.min(MAX_SPONSORED_BET_MIST, Math.max(1_000_000, Math.floor(requested)))
     const tx = new Transaction()
     const [stakeCoin] = tx.splitCoins(tx.gas, [tx.pure.u64(amountMist)])
     tx.moveCall({
@@ -320,10 +316,10 @@ export async function placeBetOnChain(params: {
       txDigest: digest,
       explorerTxUrl: `https://suiscan.xyz/testnet/tx/${digest}`,
     }
-  } catch (err) {
+  } catch {
     return {
       onChain: false,
-      error: err instanceof Error ? err.message : String(err),
+      error: 'Unable to execute sponsored handle claim on Sui Testnet.',
     }
   }
 }

@@ -49,16 +49,17 @@ export function ProfilePage() {
     if (!res.ok) {
       setNameFeedback({ ok: false, msg: res.error ?? 'Could not claim name.' })
     } else {
-      setNameFeedback({ ok: true, msg: 'Permanently claimed on-chain! This SuiNS name is now locked to your account.' })
+      setNameFeedback({ ok: true, msg: 'Handle locked to your account & submitted to Sui Testnet identity registry.' })
     }
   }
 
   const handleAvatarUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
-    if (!file || file.size > 2 * 1024 * 1024) return
+    const allowed = ['image/png', 'image/jpeg', 'image/webp']
+    if (!file || !allowed.includes(file.type) || file.size > 512 * 1024) return
     const reader = new FileReader()
     reader.onload = () => {
-      if (typeof reader.result === 'string') {
+      if (typeof reader.result === 'string' && reader.result.startsWith('data:image/')) {
         updateProfileMeta(undefined, reader.result)
       }
     }

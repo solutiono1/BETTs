@@ -55,31 +55,31 @@ export function DualCrashPage() {
     const interval = setInterval(() => {
       setCurrentMult((prev) => {
         const next = Math.round((prev + 0.08) * 100) / 100
-        if (next >= crashPoint) {
-          clearInterval(interval)
-          const meSafe = myTarget <= crashPoint
-          const oppSafe = oppTarget <= crashPoint
-          if (!meSafe && !oppSafe) {
-            // Both bust = automatic 100% refund / instant replay rule
-            adjustGameBalance(buyIn, 5)
-            setResultMsg(`Both busted at ${crashPoint.toFixed(2)}x! 100% stake refunded — instant replay.`)
-          } else if (meSafe && (!oppSafe || myTarget > oppTarget)) {
-            adjustGameBalance(netWin, 35)
-            setResultMsg(`You held longer (${myTarget.toFixed(2)}x vs ${oppTarget.toFixed(2)}x) before ${crashPoint.toFixed(2)}x crash — You won $${netWin.toFixed(2)}!`)
-          } else if (meSafe && oppSafe && myTarget === oppTarget) {
-            adjustGameBalance(buyIn, 10)
-            setResultMsg(`Exact tie at ${myTarget.toFixed(2)}x! Pot split 50/50.`)
-          } else {
-            setResultMsg(`dami.betts.sui won $${netWin.toFixed(2)} (cashed ${oppTarget.toFixed(2)}x before ${crashPoint.toFixed(2)}x crash).`)
-          }
-          setStage('settled')
-          return crashPoint
-        }
-        return next
+        return next >= crashPoint ? crashPoint : next
       })
     }, 55)
     return () => clearInterval(interval)
   }, [stage, crashPoint])
+
+  // Pure settlement effect outside state updater (Closes FE-06 StrictMode double-credit)
+  useEffect(() => {
+    if (stage !== 'flying' || crashPoint <= 0 || currentMult < crashPoint) return
+    const meSafe = myTarget <= crashPoint
+    const oppSafe = oppTarget <= crashPoint
+    if (!meSafe && !oppSafe) {
+      adjustGameBalance(buyIn, 5)
+      setResultMsg(`Both busted at ${crashPoint.toFixed(2)}x! 100% stake refunded — instant replay.`)
+    } else if (meSafe && (!oppSafe || myTarget > oppTarget)) {
+      adjustGameBalance(netWin, 35)
+      setResultMsg(`You held longer (${myTarget.toFixed(2)}x vs ${oppTarget.toFixed(2)}x) before ${crashPoint.toFixed(2)}x crash — You won $${netWin.toFixed(2)}!`)
+    } else if (meSafe && oppSafe && myTarget === oppTarget) {
+      adjustGameBalance(buyIn, 10)
+      setResultMsg(`Exact tie at ${myTarget.toFixed(2)}x! Pot split 50/50.`)
+    } else {
+      setResultMsg(`dami.betts.sui won $${netWin.toFixed(2)} (cashed ${oppTarget.toFixed(2)}x before ${crashPoint.toFixed(2)}x crash).`)
+    }
+    setStage('settled')
+  }, [stage, currentMult, crashPoint, myTarget, oppTarget, buyIn, netWin])
 
   return (
     <div className="min-h-screen bg-white">
@@ -156,8 +156,9 @@ export function DualCrashPage() {
                       <button
                         key={amt}
                         type="button"
+                        disabled={stage === 'flying'}
                         onClick={() => setBuyIn(amt)}
-                        className={`flex-1 py-2 rounded-xl text-xs font-bold border cursor-pointer ${
+                        className={`flex-1 py-2 rounded-xl text-xs font-bold border cursor-pointer disabled:opacity-50 ${
                           buyIn === amt ? 'bg-[#2d4363] text-white border-[#2d4363]' : 'bg-[#f8fafc] text-[#334155] border-[#e2e8f0]'
                         }`}
                       >
@@ -173,9 +174,10 @@ export function DualCrashPage() {
                     min="1.2"
                     max="5.0"
                     step="0.1"
+                    disabled={stage === 'flying'}
                     value={myTarget}
                     onChange={(e) => setMyTarget(Number(e.target.value))}
-                    className="w-full accent-[#2d4363]"
+                    className="w-full accent-[#2d4363] disabled:opacity-50"
                   />
                 </div>
               </div>

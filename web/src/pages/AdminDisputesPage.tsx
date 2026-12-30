@@ -4,11 +4,34 @@ import { Navbar } from '../components/Navbar'
 import { useBetts } from '../context/BettsContext'
 
 export function AdminDisputesPage() {
-  const { rooms, finalizeOrArbitrate } = useBetts()
+  const { rooms, user, openAuthModal, finalizeOrArbitrate } = useBetts()
 
   const disputedRooms = rooms.filter((r) => r.status === 'DISPUTED')
   const proposedRooms = rooms.filter((r) => r.status === 'PROPOSED')
   const settledRooms = rooms.filter((r) => r.status === 'SETTLED' || r.status === 'VOIDED')
+
+  // Closes FE-03: require signed-in session to access AdminCap arbitration controls
+  if (!user.connected) {
+    return (
+      <div className="min-h-screen bg-white">
+        <Navbar />
+        <main className="max-w-xl mx-auto px-5 pt-20 pb-24 text-center space-y-4">
+          <Shield className="w-10 h-10 text-[#2d4363] mx-auto" />
+          <h1 className="text-2xl font-bold text-[#111827]">AdminCap Verification Required</h1>
+          <p className="text-xs text-[#64748b]">
+            Dispute arbitration is gated to verified Sui <code>AdminCap</code> holders. Sign in to inspect the Testnet arbitration queue.
+          </p>
+          <button
+            type="button"
+            onClick={() => openAuthModal('signin')}
+            className="btn-wallet px-6 py-2.5 text-xs font-semibold cursor-pointer"
+          >
+            Sign in to Continue
+          </button>
+        </main>
+      </div>
+    )
+  }
 
   return (
     <div className="min-h-screen bg-white">

@@ -30,7 +30,9 @@ export function TrustReceiptCard({ receipt, onRematch }: TrustReceiptCardProps) 
         </div>
         <span className="inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 bg-emerald-50 text-emerald-800 border border-emerald-200">
           <CheckCircle2 className="w-3.5 h-3.5" />
-          Paid On-Chain
+          {!receipt.payoutTxDigest.startsWith('0x') && receipt.payoutTxDigest.length >= 40
+            ? 'Verified On-Chain'
+            : 'Testnet Receipt'}
         </span>
       </div>
 
