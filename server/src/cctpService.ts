@@ -4,6 +4,7 @@ export const SUI_TESTNET_NATIVE_USDC =
   '0xa1ec7fc00a6f40db9693ad1415d0c193ad3906494428cf252621037bd7117e29::usdc::USDC'
 
 export const SUI_CCTP_DOMAIN = 8
+export const ALLOWED_CCTP_DOMAINS = new Set([0, 3, 5, 6, 8])
 export const CIRCLE_IRIS_SANDBOX_API = 'https://iris-api-sandbox.circle.com'
 
 export interface CctpSourceRoute {
@@ -11,12 +12,13 @@ export interface CctpSourceRoute {
   chainName: string
   asset: string
   cctpDomain: number
-  protocol: 'Circle CCTP (Native 1:1 Burn & Mint)' | 'Intent Swap → Sui Native USDC'
+  protocol: 'Circle CCTP (Native 1:1 Burn & Mint)'
   etaSeconds: number
   minUsdc: number
   protocolFeePct: number
   estimatedGasUsd: number
   tokenMessengerContract: string
+  usdcTokenContract: string
   refundPolicy: string
 }
 
@@ -32,7 +34,8 @@ export const CCTP_ROUTES: CctpSourceRoute[] = [
     protocolFeePct: 0,
     estimatedGasUsd: 0.02,
     tokenMessengerContract: '0x9f3B8679c73C2Fef8b59B4f3444d4e156fb70AA5',
-    refundPolicy: 'Auto-reclaimable on Base Sepolia if attestation expires.',
+    usdcTokenContract: '0x036CbD53842c5426634e7929541eC2318f3dCF7e',
+    refundPolicy: 'Non-custodial: user signs depositForBurn directly on Circle TokenMessenger.',
   },
   {
     id: 'eth-sepolia',
@@ -45,7 +48,8 @@ export const CCTP_ROUTES: CctpSourceRoute[] = [
     protocolFeePct: 0,
     estimatedGasUsd: 0.18,
     tokenMessengerContract: '0x9f3B8679c73C2Fef8b59B4f3444d4e156fb70AA5',
-    refundPolicy: 'Auto-reclaimable on Ethereum Sepolia if unminted.',
+    usdcTokenContract: '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238',
+    refundPolicy: 'Non-custodial: user signs depositForBurn directly on Circle TokenMessenger.',
   },
   {
     id: 'arbitrum-sepolia',
@@ -58,7 +62,8 @@ export const CCTP_ROUTES: CctpSourceRoute[] = [
     protocolFeePct: 0,
     estimatedGasUsd: 0.03,
     tokenMessengerContract: '0x9f3B8679c73C2Fef8b59B4f3444d4e156fb70AA5',
-    refundPolicy: 'Auto-reclaimable on Arbitrum Sepolia if unminted.',
+    usdcTokenContract: '0x75faf114eafb1BDbe2F0316DF893fd58CE46AA4d',
+    refundPolicy: 'Non-custodial: user signs depositForBurn directly on Circle TokenMessenger.',
   },
   {
     id: 'solana-devnet',
@@ -71,10 +76,16 @@ export const CCTP_ROUTES: CctpSourceRoute[] = [
     protocolFeePct: 0,
     estimatedGasUsd: 0.01,
     tokenMessengerContract: 'CCTPiPYPc6AsJuwueEnWgSgucamXDZwBd53dQ11YiKX3',
-    refundPolicy: 'Auto-reclaimable on Solana Devnet if unminted.',
+    usdcTokenContract: '4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU',
+    refundPolicy: 'Non-custodial: user signs depositForBurn directly on Circle TokenMessenger.',
   },
 ]
 
+/**
+ * Closes B-05: NEVER fabricates synthetic unspendable SHA-256 deposit addresses.
+ * Returns the real Circle TokenMessenger contract + depositForBurn call parameters
+ * so the user's source wallet executes a non-custodial burn directly to their Sui address.
+ */
 export function createCctpDepositIntent(params: {
   sourceChainId: string
   amountUsdc: number
@@ -84,13 +95,7 @@ export function createCctpDepositIntent(params: {
   const route = CCTP_ROUTES.find((r) => r.id === params.sourceChainId) ?? CCTP_ROUTES[0]
   const intentId = `cctp-${crypto.randomBytes(6).toString('hex')}`
   const receiveUsdc = Math.max(0, Math.round((params.amountUsdc - route.estimatedGasUsd) * 100) / 100)
-
-  // Deterministic per-chain deposit intent address mapped to the user's UID / SuiNS handle
-  // (SuiNS names cannot receive non-Sui assets directly; CCTP intents bridge & credit Sui USDC)
-  const intentDepositAddress =
-    route.id === 'solana-devnet'
-      ? `So1${crypto.createHash('sha256').update(`${intentId}:${params.userHandle}`).digest('hex').slice(0, 40)}`
-      : `0x${crypto.createHash('sha256').update(`${intentId}:${params.userHandle}`).digest('hex').slice(0, 40)}`
+  const amountBaseUnits = Math.round(params.amountUsdc * 1_000_000).toString()
 
   return {
     intentId,
@@ -100,21 +105,44 @@ export function createCctpDepositIntent(params: {
     destinationCoinType: SUI_TESTNET_NATIVE_USDC,
     userHandle: params.userHandle,
     suiRecipientAddress: params.suiRecipientAddress,
-    intentDepositAddress,
+    // Real Circle TokenMessenger contract — NEVER a synthetic hash address
+    depositMethod: 'TokenMessenger.depositForBurn',
+    tokenMessengerContract: route.tokenMessengerContract,
+    depositForBurnParams: {
+      amountBaseUnits,
+      destinationDomain: SUI_CCTP_DOMAIN,
+      mintRecipient: params.suiRecipientAddress,
+      burnToken: route.usdcTokenContract,
+    },
     sendAmountUsdc: params.amountUsdc,
     receiveAmountUsdc: receiveUsdc,
     slippagePct: 0,
     irisApiBase: CIRCLE_IRIS_SANDBOX_API,
-    status: 'AWAITING_BURN_TX',
+    status: 'READY_FOR_DEPOSIT_FOR_BURN',
     createdAt: new Date().toISOString(),
   }
 }
 
 /**
- * Queries Circle's live Iris Sandbox Attestation API for a real cross-chain burn transaction hash.
+ * Closes B-13: strict integer domain allowlist + txHash format check before querying Circle Iris.
  */
 export async function lookupCircleIrisAttestation(sourceDomain: number, txHash: string) {
+  if (!Number.isInteger(sourceDomain) || !ALLOWED_CCTP_DOMAINS.has(sourceDomain)) {
+    return {
+      liveApiChecked: false,
+      error: 'Invalid CCTP source domain. Allowed testnet domains: 0, 3, 5, 6, 8.',
+    }
+  }
   const cleanHash = txHash.trim()
+  const isValidHexTx = /^0x[a-fA-F0-9]{64}$/.test(cleanHash)
+  const isValidSolTx = /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(cleanHash)
+  if (!isValidHexTx && !isValidSolTx) {
+    return {
+      liveApiChecked: false,
+      error: 'Invalid transaction hash format (expected 0x + 64 hex chars or Solana Base58 signature).',
+    }
+  }
+
   const url = `${CIRCLE_IRIS_SANDBOX_API}/v2/messages/${sourceDomain}?transactionHash=${encodeURIComponent(cleanHash)}`
   try {
     const controller = new AbortController()
@@ -129,11 +157,11 @@ export async function lookupCircleIrisAttestation(sourceDomain: number, txHash: 
       messages: (data as { messages?: unknown[] } | null)?.messages ?? [],
       raw: data,
     }
-  } catch (err) {
+  } catch {
     return {
       liveApiChecked: false,
       irisUrl: url,
-      error: err instanceof Error ? err.message : String(err),
+      error: 'Circle Iris Sandbox API temporarily unreachable.',
     }
   }
 }
