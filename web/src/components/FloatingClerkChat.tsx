@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { ArrowUp, Headphones, Sparkles, X } from 'lucide-react'
+import { ArrowUp, Headphones, Lock, Sparkles, X } from 'lucide-react'
 import { useBetts } from '../context/BettsContext'
 import { draftRoomFromBanter } from '../lib/aiClerk'
 import { callClerkDraftApi, type DuplicateMatch } from '../lib/api'
@@ -19,7 +19,7 @@ interface ChatItem {
 export function FloatingClerkChat() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const { user, rooms, createRoomFromDraft } = useBetts()
+  const { user, rooms, createRoomFromDraft, openAuthModal } = useBetts()
 
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<'clerk' | 'support'>('clerk')
@@ -28,13 +28,54 @@ export function FloatingClerkChat() {
   const [drafting, setDrafting] = useState(false)
   const [creating, setCreating] = useState(false)
 
-  const [clerkMsgs, setClerkMsgs] = useState<ChatItem[]>([
+  const defaultClerkGreeting = (handle: string): ChatItem[] => [
     {
       id: 'c-1',
       role: 'bot',
-      text: 'Drop any bet with your friends (e.g. "Bet me $10 Arsenal win tonight") and I will draft clean, locked rules.',
+      text: `Hey ${handle} — drop any bet with your friends (e.g. "Bet me $10 Arsenal win tonight") and I will draft clean, locked rules.`,
     },
-  ])
+  ]
+
+  const storageKey = user.connected ? `betts_clerk_chat_${user.handle}` : ''
+
+  const [clerkMsgs, setClerkMsgs] = useState<ChatItem[]>(() => {
+    if (!user.connected) return defaultClerkGreeting('there')
+    try {
+      const saved = localStorage.getItem(`betts_clerk_chat_${user.handle}`)
+      if (saved) return JSON.parse(saved) as ChatItem[]
+    } catch {
+      // ignore
+    }
+    return defaultClerkGreeting(user.handle)
+  })
+
+  // Reload per-account chat thread whenever active user account changes
+  useEffect(() => {
+    if (!user.connected) {
+      setClerkMsgs(defaultClerkGreeting('there'))
+      return
+    }
+    try {
+      const saved = localStorage.getItem(`betts_clerk_chat_${user.handle}`)
+      if (saved) {
+        setClerkMsgs(JSON.parse(saved) as ChatItem[])
+        return
+      }
+    } catch {
+      // ignore
+    }
+    setClerkMsgs(defaultClerkGreeting(user.handle))
+  }, [user.connected, user.handle])
+
+  // Persist per-account chat history locally
+  useEffect(() => {
+    if (!storageKey) return
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(clerkMsgs.slice(-40)))
+    } catch {
+      // ignore
+    }
+  }, [storageKey, clerkMsgs])
 
   const [supportMsgs, setSupportMsgs] = useState<ChatItem[]>([
     {
@@ -56,6 +97,10 @@ export function FloatingClerkChat() {
     setInput('')
 
     if (tab === 'clerk') {
+      if (!user.connected) {
+        openAuthModal('signup')
+        return
+      }
       const userMsg: ChatItem = { id: `u-${Date.now()}`, role: 'user', text }
       setClerkMsgs((prev) => [...prev, userMsg])
       setDrafting(true)
@@ -185,7 +230,25 @@ export function FloatingClerkChat() {
 
           {/* Messages */}
           <div className="flex-1 overflow-y-auto p-4 space-y-3 bg-white">
-            {activeMsgs.map((m) => (
+            {tab === 'clerk' && !user.connected ? (
+              <div className="h-full flex flex-col items-center justify-center text-center px-4 space-y-3">
+                <div className="w-10 h-10 rounded-2xl bg-[#f1f5f9] text-[#2d4363] flex items-center justify-center">
+                  <Lock className="w-5 h-5" />
+                </div>
+                <div className="text-sm font-bold text-[#111827]">Personal AI Room Clerk</div>
+                <p className="text-xs text-[#64748b]">
+                  Sign in to unlock your private per-account AI Clerk thread, rule drafting, and Walrus room locking.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => openAuthModal('signup')}
+                  className="btn-wallet px-5 py-2 rounded-xl text-xs font-semibold cursor-pointer"
+                >
+                  Sign in / Sign up Free
+                </button>
+              </div>
+            ) : (
+              activeMsgs.map((m) => (
               <div
                 key={m.id}
                 className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}
@@ -224,7 +287,8 @@ export function FloatingClerkChat() {
                   </button>
                 )}
               </div>
-            ))}
+            ))
+            )}
           </div>
 
           {/* Composer matching Image 2 (optional email row in Care + message input + circular up arrow) */}

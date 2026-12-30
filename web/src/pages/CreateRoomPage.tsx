@@ -30,6 +30,10 @@ export function CreateRoomPage() {
   const handleDraft = async (input?: string) => {
     const source = input ?? banter
     if (!source.trim()) return
+    if (!user.connected) {
+      openAuthModal('signup')
+      return
+    }
     setBanter(source)
     setSafetyFlags([])
     setDuplicateMatch(null)
