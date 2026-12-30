@@ -3,6 +3,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { ArrowUp, Headphones, Sparkles, X } from 'lucide-react'
 import { useBetts } from '../context/BettsContext'
 import { draftRoomFromBanter } from '../lib/aiClerk'
+import { callClerkDraftApi, type DuplicateMatch } from '../lib/api'
 import type { AIDraftResult } from '../types/betts'
 
 interface ChatItem {
@@ -10,17 +11,21 @@ interface ChatItem {
   role: 'user' | 'bot'
   text: string
   draft?: AIDraftResult
+  duplicate?: DuplicateMatch | null
+  blocked?: boolean
+  usedLLM?: boolean
 }
 
 export function FloatingClerkChat() {
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const { user, createRoomFromDraft } = useBetts()
+  const { user, rooms, createRoomFromDraft } = useBetts()
 
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<'clerk' | 'support'>('clerk')
   const [email, setEmail] = useState(user.email || '')
   const [input, setInput] = useState('')
+  const [drafting, setDrafting] = useState(false)
   const [creating, setCreating] = useState(false)
 
   const [clerkMsgs, setClerkMsgs] = useState<ChatItem[]>([
@@ -44,24 +49,54 @@ export function FloatingClerkChat() {
 
   const activeMsgs = tab === 'clerk' ? clerkMsgs : supportMsgs
 
-  const handleSend = (e: React.FormEvent) => {
+  const handleSend = async (e: React.FormEvent) => {
     e.preventDefault()
     const text = input.trim()
-    if (!text) return
+    if (!text || drafting) return
     setInput('')
 
     if (tab === 'clerk') {
-      const draft = draftRoomFromBanter(text)
+      const userMsg: ChatItem = { id: `u-${Date.now()}`, role: 'user', text }
+      setClerkMsgs((prev) => [...prev, userMsg])
+      setDrafting(true)
+
+      const canonical = rooms
+        .filter((r) => !r.isPrivate)
+        .map((r) => ({ id: r.id, question: r.question, category: r.category, inviteCode: r.inviteCode }))
+
+      const serverRes = await callClerkDraftApi(text, canonical)
+      if (serverRes?.blocked && serverRes.safetyFlags?.length) {
+        setClerkMsgs((prev) => [
+          ...prev,
+          {
+            id: `b-${Date.now() + 1}`,
+            role: 'bot',
+            text: serverRes.safetyFlags!.join(' '),
+            blocked: true,
+          },
+        ])
+        setDrafting(false)
+        return
+      }
+
+      const baseDraft = draftRoomFromBanter(text)
+      const mergedDraft: AIDraftResult =
+        serverRes?.llmDraft && typeof serverRes.llmDraft.question === 'string'
+          ? { ...baseDraft, ...(serverRes.llmDraft as Partial<AIDraftResult>) }
+          : baseDraft
+
       setClerkMsgs((prev) => [
         ...prev,
-        { id: `u-${Date.now()}`, role: 'user', text },
         {
           id: `b-${Date.now() + 1}`,
           role: 'bot',
-          text: `Drafted: "${draft.question}" · $${draft.suggestedStakeUsdc} USDC · ${draft.resolutionTier}`,
-          draft,
+          text: `Drafted${serverRes?.usedLLM ? ' (Live LLM)' : ''}: "${mergedDraft.question}" · $${mergedDraft.suggestedStakeUsdc} USDC · ${mergedDraft.resolutionTier}. Void: ${mergedDraft.voidRules}`,
+          draft: mergedDraft,
+          duplicate: serverRes?.duplicateMatch ?? null,
+          usedLLM: Boolean(serverRes?.usedLLM),
         },
       ])
+      setDrafting(false)
     } else {
       const lower = text.toLowerCase()
       let reply = 'Got it — a BETTs specialist will follow up shortly. For disputes, open the room and tap Raise Dispute.'
@@ -159,11 +194,25 @@ export function FloatingClerkChat() {
                   className={`max-w-[85%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed ${
                     m.role === 'user'
                       ? 'bg-[#2d4363] text-white'
-                      : 'bg-[#f1f5f9] text-[#111827]'
+                      : m.blocked
+                        ? 'bg-red-50 border border-red-200 text-red-800 font-semibold'
+                        : 'bg-[#f1f5f9] text-[#111827]'
                   }`}
                 >
                   {m.text}
                 </div>
+                {m.duplicate && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false)
+                      navigate(`/room/${m.duplicate!.id}`)
+                    }}
+                    className="mt-1.5 px-3 py-1 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-[11px] font-semibold hover:bg-amber-100 cursor-pointer"
+                  >
+                    Similar public market exists → Open {m.duplicate.inviteCode || 'Pool'}
+                  </button>
+                )}
                 {m.draft && (
                   <button
                     type="button"
